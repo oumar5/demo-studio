@@ -1,0 +1,23 @@
+version: 1
+id: overview
+title: Découvrir le produit
+description: Parcours générique minimal à remplacer par les écrans du projet consommateur.
+kind: overview
+status: draft
+language: fr
+audience: Tous publics
+viewport: {width: 1440, height: 900}
+chapters:
+  - id: accueil
+    title: Ouvrir le produit
+    narration: Présentez ici la valeur principale de votre produit.
+    steps:
+      - action: navigate
+        surface: website
+        path: /
+        caption: Page d’accueil
+        holdMs: 2500
+      - action: waitFor
+        selector: {css: main}
+        caption: Interface réelle
+        holdMs: 2500

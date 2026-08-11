@@ -1,0 +1,19 @@
+version: 1
+project:
+  name: Demo Studio Example
+  language: fr
+  fps: 30
+surfaces:
+  website:
+    baseUrl: http://127.0.0.1:4173
+paths:
+  journeys: journeys
+  public: public
+  runs: public/runs
+  output: output
+theme:
+  background: "#102a43"
+  accent: "#2f80ed"
+  text: "#ffffff"
+  overlay: "rgba(8, 25, 40, 0.88)"
+  logoText: Demo Studio

@@ -1,0 +1,5 @@
+examples/
+test/
+.github/
+tsconfig.json
+tsconfig.build.json
