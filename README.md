@@ -112,6 +112,23 @@ La création refuse d’écrire dans un dossier non vide. Sur Linux, le sélecte
 graphique utilise Zenity puis KDialog ; si aucun des deux n’est disponible, le
 chemin peut toujours être saisi ou déposé manuellement.
 
+## Serveur MCP
+
+Demo Studio peut être piloté par un assistant ou une automatisation compatible
+avec le Model Context Protocol :
+
+```bash
+demo-studio mcp
+```
+
+Le serveur local expose la création et l’import de projets, l’édition structurée
+des configurations et scénarios, les diagnostics, ainsi que l’exécution
+asynchrone avec suivi, arrêt et reprise. Il ne divulgue pas les fichiers `.env`
+et ne permet pas de supprimer le dossier d’un projet.
+
+Voir le [guide de connexion MCP](docs/mcp.md) pour la configuration du client et
+le contrat complet des outils.
+
 Après avoir configuré l’URL et marqué un parcours `ready` :
 
 ```bash

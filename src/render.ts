@@ -68,7 +68,7 @@ export async function renderJourney(
       ], {cwd: project.root, shell: false, signal: options.signal});
       const forward = (chunk: Buffer) => {
         const text = chunk.toString();
-        process.stdout.write(text);
+        (process.env.DEMO_STUDIO_MCP_STDIO === 'yes' ? process.stderr : process.stdout).write(text);
         for (const line of text.split(/\r?\n/).filter(Boolean)) options.onLog?.(line);
       };
       child.stdout?.on('data', forward);

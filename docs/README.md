@@ -12,6 +12,7 @@ rapide et l’utilisation de la CLI.
 - [Projets et scénarios](projects-and-journeys.md)
 - [Exécutions, checkpoints et reprise](runs-and-resume.md)
 - [Administration du système](system.md)
+- [Serveur MCP et automatisation](mcp.md)
 - [Architecture](architecture.md)
 
 ## Sources de vérité

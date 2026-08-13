@@ -8,6 +8,8 @@ export {findConfig, initProject, loadProject} from './project.js';
 export {renderJourney} from './render.js';
 export {ProjectRegistry} from './registry.js';
 export {startStudio} from './studio.js';
+export {createDemoStudioMcp, startMcp} from './mcp.js';
+export {importProjectAsset} from './assets.js';
 export {chooseDirectory} from './directory-picker.js';
 export {systemSnapshot, SystemTaskManager} from './system.js';
 export type {SystemComponent, SystemSnapshot, SystemTask} from './system.js';

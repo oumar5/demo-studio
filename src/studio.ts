@@ -1,9 +1,10 @@
 import {createReadStream, existsSync} from 'node:fs';
-import {copyFile, mkdir, stat} from 'node:fs/promises';
+import {stat} from 'node:fs/promises';
 import {createServer, type IncomingMessage, type ServerResponse} from 'node:http';
-import {basename, dirname, extname, isAbsolute, join, normalize, relative, resolve} from 'node:path';
+import {dirname, extname, isAbsolute, join, normalize, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {JobManager, type JobTarget} from './jobs.js';
+import {importProjectAsset} from './assets.js';
 import {chooseDirectory, chooseFile} from './directory-picker.js';
 import {loadJourneys} from './journeys.js';
 import {initProject, loadProject} from './project.js';
@@ -143,24 +144,7 @@ export async function startStudio(options: StudioOptions = {}) {
         if (!kind) throw new Error('Unknown asset type.');
         const source = await chooseFile(kind === 'music' ? 'Choisir une musique de fond' : 'Choisir une image de présentateur');
         if (!source) return json(response, 200, {cancelled: true});
-        const extension = extname(source).toLowerCase();
-        const allowed = kind === 'music' ? new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg']) : new Set(['.png', '.jpg', '.jpeg', '.webp']);
-        if (!allowed.has(extension)) throw new Error(kind === 'music' ? 'Format audio non pris en charge.' : 'Format d’image non pris en charge.');
-        const sourceFile = resolve(source);
-        if (!(await stat(sourceFile)).isFile()) throw new Error('Le média sélectionné est introuvable.');
-        const targetDirectory = join(project.publicDir, kind);
-        await mkdir(targetDirectory, {recursive: true});
-        const safeName = basename(sourceFile).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '-');
-        let target = join(targetDirectory, safeName);
-        if (resolve(target) !== sourceFile) {
-          let suffix = 2;
-          while (existsSync(target)) {
-            target = join(targetDirectory, `${basename(safeName, extension)}-${suffix}${extension}`);
-            suffix += 1;
-          }
-          await copyFile(sourceFile, target);
-        }
-        json(response, 201, {asset: relative(project.publicDir, target).split('\\').join('/')});
+        json(response, 201, {asset: await importProjectAsset(project, source, kind === 'music' ? 'music' : 'presenter')});
         return;
       }
       if (request.method === 'GET' && pathname === '/api/system') {

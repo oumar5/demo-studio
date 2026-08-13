@@ -10,6 +10,7 @@ import {initProject, loadProject} from './project.js';
 import {renderJourney} from './render.js';
 import {describeRunState, readRunState, resetRun} from './state.js';
 import {startStudio} from './studio.js';
+import {startMcp} from './mcp.js';
 
 function option(name: string) {
   const index = process.argv.indexOf(`--${name}`);
@@ -33,6 +34,7 @@ Usage:
   demo-studio init [directory]
   demo-studio doctor
   demo-studio studio [--port 4173]
+  demo-studio mcp
   demo-studio list [--project demo.config.yaml]
   demo-studio validate [--project demo.config.yaml]
   demo-studio capture --journey <id> [--headed] [--resume]
@@ -69,6 +71,10 @@ async function main() {
     const studio = await startStudio({port});
     console.log(`Demo Studio is running at ${studio.url}`);
     console.log('Press Ctrl+C to stop.');
+    return;
+  }
+  if (command === 'mcp') {
+    await startMcp();
     return;
   }
 
