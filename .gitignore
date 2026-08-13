@@ -1,7 +1,34 @@
+# Secrets locaux
+.env
+.env.*
+!.env.example
+
+# Dépendances et build du moteur
 node_modules/
 dist/
-.env
+
+# Artefacts générés par les projets de démonstration
 output/
 public/runs/
+.cache/
+.remotion/
+tmp/
+*.bak
+
+# Tests, couverture et journaux
+test-results/
+playwright-report/
+coverage/
 *.log
+
+# Python et runtimes facultatifs
+.runtime/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Système et éditeurs
 .DS_Store
+Thumbs.db
+*.swp
+*.swo

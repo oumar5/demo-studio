@@ -5,8 +5,11 @@ import {captureJourney} from './capture.js';
 import {printDoctor} from './doctor.js';
 import {loadJourney, loadJourneys} from './journeys.js';
 import {createNarration} from './narration.js';
+import {createAvatar} from './avatar.js';
 import {initProject, loadProject} from './project.js';
 import {renderJourney} from './render.js';
+import {describeRunState, readRunState, resetRun} from './state.js';
+import {startStudio} from './studio.js';
 
 function option(name: string) {
   const index = process.argv.indexOf(`--${name}`);
@@ -29,14 +32,18 @@ function help() {
 Usage:
   demo-studio init [directory]
   demo-studio doctor
+  demo-studio studio [--port 4173]
   demo-studio list [--project demo.config.yaml]
   demo-studio validate [--project demo.config.yaml]
-  demo-studio capture --journey <id> [--headed]
-  demo-studio narrate --journey <id> [--provider none]
-  demo-studio render --journey <id>
-  demo-studio all --journey <id> [--headed]
+  demo-studio capture --journey <id> [--headed] [--resume]
+  demo-studio narrate --journey <id> [--provider none|chatterbox|openvoice] [--resume]
+  demo-studio avatar --journey <id> [--provider none|rhubarb] [--resume]
+  demo-studio render --journey <id> [--resume]
+  demo-studio all --journey <id> [--headed] [--resume]
+  demo-studio status --journey <id>
+  demo-studio reset --journey <id>
 
-The portable core ships with subtitle-only narration. Voice and avatar engines are optional provider packages.`);
+Chatterbox/OpenVoice narration and Rhubarb lip sync are local optional runtimes.`);
 }
 
 async function main() {
@@ -55,6 +62,15 @@ async function main() {
     if (!printDoctor()) process.exitCode = 1;
     return;
   }
+  if (command === 'studio') {
+    const configuredPort = option('port');
+    const port = configuredPort ? Number.parseInt(configuredPort, 10) : 4173;
+    if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error('Invalid --port value.');
+    const studio = await startStudio({port});
+    console.log(`Demo Studio is running at ${studio.url}`);
+    console.log('Press Ctrl+C to stop.');
+    return;
+  }
 
   const project = await loadProject(process.cwd(), projectOption());
   if (command === 'list') {
@@ -70,22 +86,37 @@ async function main() {
   }
 
   const journey = await loadJourney(project, requiredOption('journey'));
+  const resume = process.argv.includes('--resume');
+  if (command === 'status') {
+    console.log(`${journey.id}: ${describeRunState(await readRunState(project, journey.id))}`);
+    return;
+  }
+  if (command === 'reset') {
+    await resetRun(project, journey.id, journey.language);
+    console.log(`${journey.id}: reset`);
+    return;
+  }
   if (command === 'capture') {
-    await captureJourney(project, journey, process.argv.includes('--headed'));
+    await captureJourney(project, journey, process.argv.includes('--headed'), {resume});
     return;
   }
   if (command === 'narrate') {
-    await createNarration(project, journey, option('provider') ?? 'none');
+    await createNarration(project, journey, option('provider') ?? project.config.pipeline.narration.provider, {resume});
+    return;
+  }
+  if (command === 'avatar') {
+    await createAvatar(project, journey, option('provider') ?? project.config.pipeline.avatar.provider, {resume});
     return;
   }
   if (command === 'render') {
-    console.log(await renderJourney(project, journey.id));
+    console.log(await renderJourney(project, journey.id, {resume}));
     return;
   }
   if (command === 'all') {
-    await captureJourney(project, journey, process.argv.includes('--headed'));
-    await createNarration(project, journey, option('provider') ?? 'none');
-    console.log(await renderJourney(project, journey.id));
+    await captureJourney(project, journey, process.argv.includes('--headed'), {resume});
+    await createNarration(project, journey, option('provider') ?? project.config.pipeline.narration.provider, {resume});
+    await createAvatar(project, journey, option('avatar') ?? project.config.pipeline.avatar.provider, {resume});
+    console.log(await renderJourney(project, journey.id, {resume}));
     return;
   }
   throw new Error(`Unknown command: ${command}`);

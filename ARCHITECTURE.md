@@ -25,6 +25,8 @@ Le projet consommateur possède :
 ```text
 content project ──► @demo-studio/cli
                          │
+                         ├── local Studio API + UI
+                         ├── project registry + job queue
                          ├── schema
                          ├── Playwright capture
                          ├── portable narration
@@ -34,6 +36,25 @@ optional provider ───────► provider contract
 ```
 
 Le noyau ne doit jamais dépendre d’un projet consommateur ou d’un fournisseur optionnel.
+
+## Studio local
+
+`demo-studio studio` expose sur `127.0.0.1` une API HTTP et une interface web
+statique livrée dans le paquet. Le registre global ne stocke que les chemins
+des projets. La configuration, les parcours et les artefacts restent dans
+chaque dossier consommateur.
+
+Une file unique sérialise les exécutions afin que deux scénarios ne se
+disputent pas le navigateur ou les ressources de rendu. La progression en
+mémoire complète `run-state.json` : ce dernier demeure la référence durable
+après un redémarrage, tandis que les journaux détaillés de la session restent
+éphémères.
+
+Les installations système utilisent une file séparée et des processus Node
+sans shell. La page Système n’installe automatiquement que les composants dont
+les CLI font partie des dépendances du paquet (navigateurs Playwright et
+Remotion). Les outils nécessitant un gestionnaire de paquets ou des droits
+administrateur, comme FFmpeg, restent explicitement guidés.
 
 ## Règles de portabilité
 

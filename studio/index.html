@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#091422">
+    <title>Demo Studio</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <button class="brand" data-action="home" aria-label="Accueil Demo Studio">
+          <span class="brand-mark"><span></span></span>
+          <span><strong>Demo Studio</strong><small>Video workspace</small></span>
+        </button>
+        <div class="sidebar-label">Projets</div>
+        <nav id="project-list" class="project-list" aria-label="Projets"></nav>
+        <div class="sidebar-bottom">
+          <button id="system-link" class="sidebar-action system-link" data-action="system"><span>⚙</span> Système</button>
+          <button class="sidebar-action" data-action="import"><span>＋</span> Importer un projet</button>
+        </div>
+      </aside>
+
+      <main>
+        <header class="topbar">
+          <div class="title-block"><p class="eyebrow">ESPACE DE TRAVAIL</p><h1 id="page-title">Mes projets</h1></div>
+          <select id="mobile-projects" class="mobile-projects" aria-label="Projet actif"></select>
+          <div class="top-actions"><span id="sync-state" class="sync-state"><i></i> À jour</span><button class="primary" data-action="create"><span>＋</span> Nouveau projet</button></div>
+        </header>
+        <div id="notice" class="notice" role="status" hidden></div>
+        <section id="content" class="content" aria-live="polite"></section>
+      </main>
+    </div>
+
+    <dialog id="project-dialog" aria-labelledby="project-dialog-title">
+      <form id="project-form" novalidate>
+        <div class="dialog-head">
+          <div><p class="eyebrow">NOUVEAU PROJET</p><h2 id="project-dialog-title">Créer un espace vidéo</h2><p>Demo Studio génère automatiquement la structure et un premier scénario.</p></div>
+          <button class="icon" type="button" data-close aria-label="Fermer">×</button>
+        </div>
+        <div class="dialog-body">
+          <label>Nom du projet<input name="name" required autocomplete="off" placeholder="Ex. Démonstration Solmik"></label>
+          <label>Dossier parent
+            <span class="input-action"><input name="parentPath" required autocomplete="off" placeholder="Choisir le dossier qui contiendra le projet"><button class="ghost browse" type="button" data-browse="project">Parcourir</button></span>
+          </label>
+          <div class="project-preview">Le projet sera créé dans <code id="project-target">…</code></div>
+          <div class="drop-zone compact" data-drop="project" tabindex="0"><span class="drop-icon">↘</span><span><strong>Déposez le dossier parent ici</strong><small>Demo Studio créera un nouveau sous-dossier sans écraser vos fichiers.</small></span></div>
+          <div class="form-row"><label>Langue<input name="language" value="fr" maxlength="8"></label><label>URL du produit<input name="baseUrl" type="url" value="http://127.0.0.1:3000"></label></div>
+          <p class="form-error" role="alert" hidden></p>
+        </div>
+        <div class="dialog-actions"><button class="ghost" type="button" data-close>Annuler</button><button class="primary submit" type="submit">Créer le projet</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="import-dialog" aria-labelledby="import-dialog-title">
+      <form id="import-form" novalidate>
+        <div class="dialog-head">
+          <div><p class="eyebrow">PROJET EXISTANT</p><h2 id="import-dialog-title">Importer un projet</h2><p>Le dossier reste à son emplacement. Demo Studio mémorise uniquement son chemin.</p></div>
+          <button class="icon" type="button" data-close aria-label="Fermer">×</button>
+        </div>
+        <div class="dialog-body">
+          <div class="drop-zone" data-drop="import" tabindex="0">
+            <span class="drop-icon">⇣</span><strong>Déposez votre dossier ici</strong><span>Il doit contenir <code>demo.config.yaml</code></span><small>ou</small><button class="ghost browse" type="button" data-browse="import">Parcourir les dossiers</button>
+          </div>
+          <label>Chemin du projet<span class="input-action"><input name="path" required autocomplete="off" placeholder="/Users/moi/demos/mon-projet"><button class="ghost browse" type="button" data-browse="import">Parcourir</button></span></label>
+          <p class="form-error" role="alert" hidden></p>
+        </div>
+        <div class="dialog-actions"><button class="ghost" type="button" data-close>Annuler</button><button class="primary submit" type="submit">Importer le projet</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+      <form id="confirm-form">
+        <div class="dialog-head"><div><p class="eyebrow">CONFIRMATION</p><h2 id="confirm-title">Confirmer l’action</h2><p id="confirm-message"></p></div><button class="icon" type="button" data-close aria-label="Fermer">×</button></div>
+        <div class="dialog-actions"><button class="ghost" type="button" data-close>Annuler</button><button id="confirm-button" class="danger" type="submit">Confirmer</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="journey-dialog" aria-labelledby="journey-dialog-title">
+      <form id="journey-form" novalidate>
+        <div class="dialog-head"><div><p class="eyebrow">SCÉNARIO</p><h2 id="journey-dialog-title">Créer un scénario</h2><p id="journey-dialog-description">Commencez avec un chapitre et une première navigation.</p></div><button class="icon" type="button" data-close aria-label="Fermer">×</button></div>
+        <div class="dialog-body"><input name="sourceId" type="hidden"><label>Titre<input name="title" required placeholder="Ex. Présentation du produit"></label><label>Identifiant<input name="id" required pattern="[a-z0-9][a-z0-9-]*" placeholder="presentation-produit"><small>Lettres minuscules, chiffres et tirets uniquement.</small></label><p class="form-error" role="alert" hidden></p></div>
+        <div class="dialog-actions"><button class="ghost" type="button" data-close>Annuler</button><button class="primary submit" type="submit">Créer le scénario</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="step-dialog" class="step-dialog" aria-labelledby="step-dialog-title">
+      <form id="step-form" novalidate>
+        <div class="dialog-head"><div><p class="eyebrow">ÉTAPE</p><h2 id="step-dialog-title">Configurer l’étape</h2><p>Choisissez une action puis renseignez uniquement les informations utiles.</p></div><button class="icon" type="button" data-close aria-label="Fermer">×</button></div>
+        <div class="dialog-body"><label>Action<select name="action" id="step-action"></select></label><div id="step-fields"></div><div class="field-grid"><label>Légende<input name="caption" placeholder="Texte affiché dans la vidéo"></label><label>Durée après l’action (ms)<input name="holdMs" type="number" min="0" max="60000" value="900"></label></div><label class="check-label"><input name="focus" type="checkbox"> Mettre visuellement cet élément en avant</label><p class="form-error" role="alert" hidden></p></div>
+        <div class="dialog-actions"><button class="ghost" type="button" data-close>Annuler</button><button class="primary submit" type="submit">Appliquer</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="video-dialog" class="video-dialog" aria-label="Aperçu vidéo"><div class="video-head"><span>Aperçu de la vidéo</span><button class="icon" type="button" data-close aria-label="Fermer">×</button></div><video id="video" controls></video></dialog>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

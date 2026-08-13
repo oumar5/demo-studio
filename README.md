@@ -1,13 +1,15 @@
 # Demo Studio
 
-Demo Studio est un moteur agnostique et multiplateforme pour produire des démonstrations vidéo à partir d’interfaces web réelles. Un parcours YAML pilote Playwright, génère une chronologie et des captures, prépare les sous-titres, puis Remotion compose un MP4.
+Demo Studio est un moteur agnostique et multiplateforme pour produire des démonstrations vidéo à partir d’interfaces web réelles. Un parcours YAML pilote Playwright, génère une chronologie et des captures, produit facultativement une voix locale avec Chatterbox ou OpenVoice, anime un avatar 2D avec Rhubarb, puis Remotion assemble la voix, les sous-titres, la musique et le MP4.
+
+La documentation complète est organisée dans [`docs/`](docs/README.md).
 
 ```text
 demo.config.yaml + journey YAML
               ↓
        Playwright capture
               ↓
- timeline + frames + subtitles
+ timeline + frames + audio + lip sync
               ↓
          Remotion → MP4
 ```
@@ -57,6 +59,59 @@ demo-studio doctor
 demo-studio validate
 ```
 
+## Interface graphique locale
+
+L’interface fonctionne sans cloud ni base de données. Elle démarre sur la
+boucle locale et pilote le même moteur que la CLI :
+
+```bash
+demo-studio studio
+```
+
+Ouvrir ensuite `http://127.0.0.1:4173`. Un autre port peut être choisi avec
+`--port`.
+
+Depuis l’interface, il est possible de :
+
+- choisir un dossier parent puis créer toute la structure dans un nouveau sous-dossier sûr ;
+- importer par glisser-déposer ou avec le sélecteur de dossiers natif ;
+- importer directement un dossier ou son fichier `demo.config.yaml`, sans le copier ;
+- passer d’un projet à l’autre ;
+- consulter les scénarios YAML, chapitres et étapes ;
+- exécuter tout le pipeline ou seulement `capture`, `narration`, `avatar` ou `render` ;
+- suivre le chapitre, l’étape, les images rendues, les journaux et la progression ;
+- arrêter une exécution et la reprendre depuis son checkpoint ;
+- lire la vidéo finale et réinitialiser les artefacts d’un scénario.
+- configurer visuellement les surfaces, le thème et les chemins d’un projet ;
+- créer, dupliquer et modifier les scénarios sans éditer directement le YAML ;
+- structurer les personas, présentateurs, musiques, chapitres et étapes ;
+- protéger les modifications par validation, révision et sauvegarde `.bak`.
+
+### Administration du système
+
+La page **Système** centralise l’environnement de toutes les démonstrations :
+
+- versions de Demo Studio, Node.js, Playwright et Remotion ;
+- état de Chromium, du Headless Shell Remotion, de FFmpeg, FFprobe, Chatterbox, OpenVoice et Rhubarb ;
+- architecture du système et espace disque disponible ;
+- installation individuelle des navigateurs manquants ;
+- bouton d’installation de tous les composants requis ;
+- progression, arrêt et journaux des téléchargements en temps réel.
+
+Chromium et le navigateur Remotion sont installés automatiquement depuis cette
+page. FFmpeg et FFprobe sont facultatifs pour le noyau ; lorsqu’ils manquent,
+la page affiche la commande adaptée au système au lieu de demander des droits
+d’administration silencieusement.
+
+Le registre des projets contient uniquement leurs chemins et se trouve dans
+`~/.demo-studio/projects.json`. Retirer un projet de l’interface ne supprime
+jamais son dossier. Les fichiers YAML restent la source de vérité et peuvent
+toujours être édités ou versionnés avec Git.
+
+La création refuse d’écrire dans un dossier non vide. Sur Linux, le sélecteur
+graphique utilise Zenity puis KDialog ; si aucun des deux n’est disponible, le
+chemin peut toujours être saisi ou déposé manuellement.
+
 Après avoir configuré l’URL et marqué un parcours `ready` :
 
 ```bash
@@ -69,6 +124,29 @@ Ou en une commande :
 
 ```bash
 demo-studio all --journey overview
+```
+
+## Reprise après interruption
+
+Chaque exécution conserve atomiquement son avancement dans
+`public/runs/<journey>/run-state.json`. Pour reprendre les phases déjà terminées et
+le premier chapitre de capture incomplet :
+
+```bash
+demo-studio status --journey overview
+demo-studio all --journey overview --resume
+```
+
+La capture crée un checkpoint après chaque chapitre. Lors d’une reprise, les
+chapitres terminés sont rejoués rapidement afin de reconstruire la session web,
+puis l’enregistrement reprend au début du chapitre incomplet. Une narration déjà
+terminée est réutilisée. Un MP4 terminé est également réutilisé ; un rendu
+Remotion interrompu redémarre au début de la phase de rendu.
+
+Pour supprimer les checkpoints, les captures et la vidéo finale du parcours :
+
+```bash
+demo-studio reset --journey overview
 ```
 
 ## Configuration du projet consommateur
@@ -89,6 +167,11 @@ paths:
   public: public
   runs: public/runs
   output: output
+pipeline:
+  narration:
+    provider: chatterbox # none, chatterbox ou openvoice
+  avatar:
+    provider: rhubarb # none ou rhubarb
 theme:
   background: "#102a43"
   accent: "#2f80ed"
@@ -138,22 +221,18 @@ public/runs/<journey>/
 ├── capture.webm
 ├── timeline.json
 ├── narration.json
+├── run-state.json
 └── <language>.srt
 
 output/
 └── <journey>-<language>.mp4
 ```
 
-## Narration et extensions
+## Narration et avatar open source
 
-Le noyau fournit le mode portable `none` : sous-titres et chronologie, sans voix externe. Les fournisseurs de voix, d’avatar et d’authentification seront distribués comme paquets optionnels afin de ne pas imposer Python, un GPU ou un service commercial au noyau.
+Le mode `none` produit seulement les sous-titres. `chatterbox` et `openvoice` utilisent des installations Python locales indiquées dans `.env`. `rhubarb` analyse ensuite chaque WAV sur CPU et choisit les variantes `small`, `round` et `wide` du portrait. Aucune API commerciale n’est requise.
 
-Paquets prévus :
-
-- `@demo-studio/provider-elevenlabs` ;
-- `@demo-studio/provider-chatterbox` ;
-- `@demo-studio/provider-rhubarb` ;
-- `@demo-studio/provider-musetalk`.
+Une voix de référence n’est utilisée que si `VOICE_REFERENCE_CONSENT=yes`. Les modèles et runtimes restent hors des projets et peuvent être partagés entre plusieurs projets Demo Studio.
 
 Voir [ARCHITECTURE.md](ARCHITECTURE.md) pour les frontières du projet.
 

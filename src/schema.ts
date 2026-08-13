@@ -2,7 +2,7 @@ import {z} from 'zod';
 
 const identifier = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
 
-export const selectorSchema = z.object({
+export const selectorSchema = z.strictObject({
   role: z.string().optional(),
   name: z.string().optional(),
   exact: z.boolean().default(false),
@@ -17,7 +17,7 @@ export const selectorSchema = z.object({
   message: 'An accessible name can only be used with a role selector.',
 });
 
-const visualSchema = z.object({
+const visualSchema = z.strictObject({
   caption: z.string().optional(),
   focus: z.boolean().default(false),
   holdMs: z.number().int().min(0).max(60_000).default(900),
@@ -60,18 +60,18 @@ export const stepSchema = z.discriminatedUnion('action', [
   visualSchema.extend({action: z.literal('screenshot'), name: identifier}),
 ]);
 
-export const projectConfigSchema = z.object({
+export const projectConfigSchema = z.strictObject({
   version: z.literal(1),
-  project: z.object({
+  project: z.strictObject({
     name: z.string().min(1),
     language: z.string().min(2).default('en'),
     fps: z.number().int().min(1).max(120).default(30),
   }),
-  surfaces: z.record(identifier, z.object({baseUrl: z.string().url()})).refine(
+  surfaces: z.record(identifier, z.strictObject({baseUrl: z.string().url()})).refine(
     (surfaces) => Object.keys(surfaces).length > 0,
     {message: 'At least one surface is required.'},
   ),
-  paths: z.object({
+  paths: z.strictObject({
     journeys: z.string().default('journeys'),
     public: z.string().default('public'),
     runs: z.string().default('public/runs'),
@@ -82,7 +82,15 @@ export const projectConfigSchema = z.object({
     runs: 'public/runs',
     output: 'output',
   }),
-  theme: z.object({
+  pipeline: z.strictObject({
+    narration: z.strictObject({
+      provider: z.enum(['none', 'chatterbox', 'openvoice']).default('none'),
+    }).default({provider: 'none'}),
+    avatar: z.strictObject({
+      provider: z.enum(['none', 'rhubarb']).default('none'),
+    }).default({provider: 'none'}),
+  }).default({narration: {provider: 'none'}, avatar: {provider: 'none'}}),
+  theme: z.strictObject({
     background: z.string().default('#102a43'),
     accent: z.string().default('#2f80ed'),
     text: z.string().default('#ffffff'),
@@ -97,7 +105,7 @@ export const projectConfigSchema = z.object({
   }),
 });
 
-export const journeySchema = z.object({
+export const journeySchema = z.strictObject({
   version: z.literal(1),
   id: identifier,
   title: z.string().min(3),
@@ -106,13 +114,24 @@ export const journeySchema = z.object({
   status: z.enum(['ready', 'draft', 'planned']),
   language: z.string().min(2).default('en'),
   audience: z.string().min(1),
-  presenter: z.object({
+  persona: z.strictObject({
+    key: identifier,
+    displayName: z.string().min(1),
+    email: z.string().email().optional(),
+  }).optional(),
+  presenter: z.strictObject({
     name: z.string(),
     initials: z.string().min(1).max(4),
     asset: z.string().optional(),
+    mouthAssets: z.strictObject({
+      small: z.string(),
+      round: z.string(),
+      wide: z.string(),
+    }).optional(),
     placement: z.enum(['bottom-left', 'bottom-right']).default('bottom-right'),
+    visibility: z.enum(['always', 'narration', 'never']).default('always'),
   }).optional(),
-  soundtrack: z.object({
+  soundtrack: z.strictObject({
     asset: z.string(),
     gainDb: z.number().max(0).default(-25),
     duckingDb: z.number().max(0).default(-8),
@@ -121,12 +140,12 @@ export const journeySchema = z.object({
     loop: z.boolean().default(true),
     license: z.string().min(3),
   }).optional(),
-  viewport: z.object({
+  viewport: z.strictObject({
     width: z.number().int().min(320).max(7680),
     height: z.number().int().min(320).max(4320),
   }).default({width: 1920, height: 1080}),
   setup: z.array(stepSchema).default([]),
-  chapters: z.array(z.object({
+  chapters: z.array(z.strictObject({
     id: identifier,
     title: z.string().min(1),
     narration: z.string().min(1),

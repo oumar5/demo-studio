@@ -3,10 +3,11 @@ import {mkdir, readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {spawnSync} from 'node:child_process';
+import {spawn} from 'node:child_process';
 import type {NarrationManifest} from './narration.js';
 import type {ProjectContext} from './project.js';
 import type {CaptureManifest} from './schema.js';
+import {completePhase, failPhase, hasCompleted, readRunState, startPhase} from './state.js';
 
 function packageRoot() {
   return dirname(dirname(fileURLToPath(import.meta.url)));
@@ -33,27 +34,57 @@ function videoEntry() {
   throw new Error('Demo Studio video entry not found.');
 }
 
-export async function renderJourney(project: ProjectContext, journeyId: string) {
+export async function renderJourney(
+  project: ProjectContext,
+  journeyId: string,
+  options: {resume?: boolean; signal?: AbortSignal; onLog?: (line: string) => void} = {},
+) {
   const runDir = join(project.runsDir, journeyId);
   const timeline = JSON.parse(await readFile(join(runDir, 'timeline.json'), 'utf8')) as CaptureManifest;
   const narration = JSON.parse(await readFile(join(runDir, 'narration.json'), 'utf8')) as NarrationManifest;
   await mkdir(project.outputDir, {recursive: true});
   const output = join(project.outputDir, `${journeyId}-${timeline.language}.mp4`);
-  const result = spawnSync(process.execPath, [
-    remotionEntry(),
-    'render',
-    videoEntry(),
-    'DemoStudio',
-    output,
-    '--props',
-    JSON.stringify({timeline, narration}),
-    '--codec',
-    'h264',
-    '--pixel-format',
-    'yuv420p',
-    '--public-dir',
-    project.publicDir,
-  ], {cwd: project.root, stdio: 'inherit', shell: false});
-  if (result.status !== 0) throw new Error(`Remotion render failed (${result.status ?? 'signal'}).`);
+  if (options.resume && hasCompleted(await readRunState(project, journeyId), 'render') && existsSync(output)) {
+    return output;
+  }
+  await startPhase(project, journeyId, 'render');
+  let result: {code: number | null; signal: NodeJS.Signals | null};
+  try {
+    result = await new Promise((resolveProcess, rejectProcess) => {
+      const child = spawn(process.execPath, [
+        remotionEntry(),
+        'render',
+        videoEntry(),
+        'DemoStudio',
+        output,
+        '--props',
+        JSON.stringify({timeline, narration}),
+        '--codec',
+        'h264',
+        '--pixel-format',
+        'yuv420p',
+        '--public-dir',
+        project.publicDir,
+      ], {cwd: project.root, shell: false, signal: options.signal});
+      const forward = (chunk: Buffer) => {
+        const text = chunk.toString();
+        process.stdout.write(text);
+        for (const line of text.split(/\r?\n/).filter(Boolean)) options.onLog?.(line);
+      };
+      child.stdout?.on('data', forward);
+      child.stderr?.on('data', forward);
+      child.once('error', rejectProcess);
+      child.once('exit', (code, signal) => resolveProcess({code, signal}));
+    });
+  } catch (error) {
+    await failPhase(project, journeyId, 'render', error);
+    throw error;
+  }
+  if (result.code !== 0) {
+    const error = new Error(`Remotion render failed (${result.code ?? result.signal ?? 'signal'}).`);
+    await failPhase(project, journeyId, 'render', error);
+    throw error;
+  }
+  await completePhase(project, journeyId, 'render');
   return output;
 }

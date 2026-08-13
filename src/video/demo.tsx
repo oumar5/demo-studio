@@ -20,10 +20,20 @@ function activeEvent(events: TimelineEvent[], milliseconds: number) {
   return [...events].reverse().find((event) => event.atMs <= milliseconds);
 }
 
-function Presenter({timeline}: {timeline: CaptureManifest}) {
+function presenterMouthAssetForShape(shape: string, presenter: CaptureManifest['presenter']) {
+  if (!presenter?.asset || !presenter.mouthAssets) return undefined;
+  if (shape === 'F') return presenter.mouthAssets.round;
+  if (shape === 'D' || shape === 'E') return presenter.mouthAssets.wide;
+  if (['B', 'C', 'G', 'H'].includes(shape)) return presenter.mouthAssets.small;
+  return undefined;
+}
+
+function Presenter({timeline, narrating, shape, milliseconds}: {timeline: CaptureManifest; narrating: boolean; shape: string; milliseconds: number}) {
   const presenter = timeline.presenter;
-  if (!presenter) return null;
+  if (!presenter || presenter.visibility === 'never' || (presenter.visibility === 'narration' && !narrating)) return null;
   const onLeft = presenter.placement === 'bottom-left';
+  const talking = narrating && shape !== 'X';
+  const mouthAsset = presenterMouthAssetForShape(shape, presenter);
   return <div style={{
     position: 'absolute',
     bottom: 126,
@@ -41,9 +51,11 @@ function Presenter({timeline}: {timeline: CaptureManifest}) {
     background: timeline.theme.accent,
     border: `6px solid ${timeline.theme.text}`,
     boxShadow: '0 14px 38px rgba(0,0,0,.3)',
+    transform: `translateY(${talking ? Math.sin(milliseconds / 170) * 1.5 : 0}px)`,
   }} aria-label={presenter.name}>
     {presenter.asset
-      ? <Img src={staticFile(presenter.asset)} style={{width: '100%', height: '100%', objectFit: 'cover'}} />
+      ? <><Img src={staticFile(presenter.asset)} style={{width: '100%', height: '100%', objectFit: 'cover'}} />
+        {mouthAsset && <Img src={staticFile(mouthAsset)} style={{position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover'}} />}</>
       : presenter.initials}
   </div>;
 }
@@ -65,12 +77,15 @@ export const DemoVideo: React.FC<DemoProps> = ({timeline, narration}) => {
   const subtitle = narration.segments.find(
     (segment) => segment.startMs <= milliseconds && segment.endMs >= milliseconds,
   );
+  const relativeNarrationMs = subtitle ? milliseconds - subtitle.startMs : 0;
+  const mouthShape = subtitle?.mouthCues?.find((cue) => cue.startMs <= relativeNarrationMs && cue.endMs >= relativeNarrationMs)?.value ?? 'X';
   const soundtrack = timeline.soundtrack;
+  const compositionDurationMs = Math.max(timeline.durationMs, ...narration.segments.map((segment) => segment.endMs));
   const musicVolume = soundtrack ? (() => {
     const gain = 10 ** (soundtrack.gainDb / 20);
     const ducking = subtitle ? 10 ** (soundtrack.duckingDb / 20) : 1;
     const fadeIn = soundtrack.fadeInMs > 0 ? Math.min(1, milliseconds / soundtrack.fadeInMs) : 1;
-    const remaining = timeline.durationMs - milliseconds;
+    const remaining = compositionDurationMs - milliseconds;
     const fadeOut = soundtrack.fadeOutMs > 0
       ? Math.min(1, Math.max(0, remaining) / soundtrack.fadeOutMs)
       : 1;
@@ -113,7 +128,7 @@ export const DemoVideo: React.FC<DemoProps> = ({timeline, narration}) => {
       fontSize: 30,
       fontWeight: 700,
     }}>{event.caption}</div>}
-    <Presenter timeline={timeline} />
+    <Presenter timeline={timeline} narrating={Boolean(subtitle)} shape={mouthShape} milliseconds={milliseconds} />
     {subtitle && <div style={{
       position: 'absolute',
       left: '12%',

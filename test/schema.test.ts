@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, readFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -18,6 +18,8 @@ test('configuration accepts arbitrary named surfaces', () => {
     },
   });
   assert.deepEqual(Object.keys(config.surfaces), ['storefront', 'backoffice']);
+  assert.equal(config.pipeline.narration.provider, 'none');
+  assert.equal(config.pipeline.avatar.provider, 'none');
 });
 
 test('journeys support upload and network actions without product vocabulary', () => {
@@ -43,6 +45,26 @@ test('journeys support upload and network actions without product vocabulary', (
   assert.equal(journey.chapters[0]?.steps.length, 2);
 });
 
+test('journeys preserve generic personas and validate complete mouth assets', () => {
+  const base = {
+    version: 1,
+    id: 'persona-demo',
+    title: 'Persona demonstration',
+    description: 'A journey with reusable persona metadata.',
+    status: 'ready',
+    audience: 'Operators',
+    persona: {key: 'operator', displayName: 'Demo operator', email: 'demo@example.com'},
+    presenter: {name: 'Guide', initials: 'DG', visibility: 'narration'},
+    chapters: [{id: 'home', title: 'Home', narration: 'Welcome.', steps: [{action: 'navigate', surface: 'website', path: '/'}]}],
+  };
+  assert.equal(journeySchema.parse(base).persona?.key, 'operator');
+  assert.throws(() => journeySchema.parse({...base, presenter: {...base.presenter, mouthAssets: {small: 'mouth.png'}}}));
+  const journey = journeySchema.parse({...base, presenter: {...base.presenter, asset: 'presenter.png', mouthAssets: {
+    small: 'mouth-small.png', round: 'mouth-round.png', wide: 'mouth-wide.png',
+  }}});
+  assert.equal(journey.presenter?.mouthAssets?.round, 'mouth-round.png');
+});
+
 test('init creates a standalone valid project', async () => {
   const parent = await mkdtemp(join(tmpdir(), 'demo-studio-test-'));
   const root = await initProject(join(parent, 'project'));
@@ -51,4 +73,13 @@ test('init creates a standalone valid project', async () => {
   assert.equal(journeys.length, 1);
   assert.equal(journeys[0]?.id, 'overview');
   assert.equal(parse(await readFile(join(root, 'demo.config.yaml'), 'utf8')).version, 1);
+});
+
+test('init refuses to overwrite a non-empty directory', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'demo-studio-safe-init-'));
+  const root = join(parent, 'existing');
+  await mkdir(root);
+  await writeFile(join(root, 'important.txt'), 'keep me');
+  await assert.rejects(() => initProject(root), /not empty/);
+  assert.equal(await readFile(join(root, 'important.txt'), 'utf8'), 'keep me');
 });

@@ -1,6 +1,6 @@
 {
   "name": "@demo-studio/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "CLI agnostique pour capturer, narrer et rendre des démonstrations produit.",
   "license": "UNLICENSED",
   "type": "module",
@@ -17,6 +17,9 @@
   },
   "files": [
     "dist",
+    "docs",
+    "studio",
+    "tools",
     "README.md"
   ],
   "engines": {
