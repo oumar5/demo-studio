@@ -66,7 +66,19 @@ async function runStep(
   viewport: {width: number; height: number},
 ) {
   if (step.action === 'navigate') {
-    await page.goto(urlFor(project, step.surface, step.path), {waitUntil: 'domcontentloaded'});
+    const target = urlFor(project, step.surface, step.path);
+    const current = new URL(page.url());
+    const next = new URL(target);
+    const sameDocument = current.protocol !== 'about:'
+      && current.origin === next.origin
+      && current.pathname === next.pathname
+      && current.search === next.search;
+    if (sameDocument) {
+      await page.evaluate((url) => window.location.assign(url), target);
+      await page.waitForTimeout(750);
+    } else {
+      await page.goto(target, {waitUntil: 'domcontentloaded'});
+    }
     await enableWebAccessibility(page);
     return {};
   }

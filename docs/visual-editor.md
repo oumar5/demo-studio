@@ -30,6 +30,11 @@ L’éditeur d’un scénario couvre :
 - les sous-étapes de traitement de chaque chapitre : capture, audio, sous-titres, bouche et composition ;
 - les douze actions prises en charge par le moteur.
 
+Un scénario en brouillon peut être rendu exécutable directement depuis sa
+carte avec **Rendre prêt**, ou depuis l’éditeur avec **Enregistrer et rendre
+prêt**. Dans les deux cas, Demo Studio relit la dernière révision, valide le
+document complet, crée sa sauvegarde `.bak` et passe son état à `ready`.
+
 Les étapes peuvent être ajoutées, modifiées, retirées et réordonnées. Un
 chapitre conserve toujours au moins une étape.
 

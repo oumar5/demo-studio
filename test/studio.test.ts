@@ -142,6 +142,10 @@ test('studio interface provides explicit modal controls and directory interactio
   assert.match(script, /assets\/import/);
   assert.match(script, /renderJourneyEditor/);
   assert.match(script, /data-project-tab/);
+  assert.match(script, /data-ready-journey/);
+  assert.match(script, /Enregistrer et rendre prêt/);
+  assert.match(script, /makeJourneyReady/);
+  assert.doesNotMatch(script, /Passez son champ <code>status<\/code>/);
   assert.doesNotMatch(script, /\bconfirm\(/);
 });
 

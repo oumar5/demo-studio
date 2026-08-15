@@ -163,7 +163,7 @@ function renderEmpty() {
 }
 
 function runButton(journey, job) {
-  if (journey.status !== 'ready') return '<button class="primary" disabled title="Passez le scénario au statut ready dans son fichier YAML">À configurer</button>';
+  if (journey.status !== 'ready') return `<button class="primary" data-ready-journey="${journey.id}">Rendre prêt</button>`;
   if (job?.status === 'queued') return `<button class="danger" data-stop="${job.id}" data-stop-mode="cancel">Annuler</button>`;
   if (job) return `<button class="pause" data-stop="${job.id}" data-stop-mode="pause">Mettre en pause</button>`;
   const resumable = journey.run && ['failed', 'cancelled', 'interrupted'].includes(journey.run.status);
@@ -189,7 +189,7 @@ function scenarioCard(project, journey) {
     <div class="progress-label"><span>${escapeHtml(progressLabel(journey, job))}</span><strong>${progress}%</strong></div>
     <div class="pipeline-steps">${pipeline.map(([phase,label]) => `<span class="${completed.has(phase) ? 'done' : job?.phase === phase ? 'active' : ''}">${completed.has(phase) ? '✓ ' : ''}${label}</span>`).join('')}</div>
     ${logs && (job || last?.status === 'failed') ? `<div class="logs">${escapeHtml(logs)}</div>` : ''}
-    ${journey.status !== 'ready' ? '<div class="draft-callout">Ce scénario est en brouillon. Passez son champ <code>status</code> à <code>ready</code> pour l’exécuter.</div>' : ''}
+    ${journey.status !== 'ready' ? '<div class="draft-callout">Ce scénario est enregistré, mais pas encore autorisé à s’exécuter. Vérifiez-le puis utilisez <strong>Rendre prêt</strong>.</div>' : ''}
     <div class="card-actions">
       ${runButton(journey, job)}
       <select data-phase="${journey.id}" aria-label="Bloc à exécuter" ${job || journey.status !== 'ready' ? 'disabled' : ''}><option value="all" ${selectedPhase === 'all' ? 'selected' : ''}>Pipeline complet</option><option value="capture" ${selectedPhase === 'capture' ? 'selected' : ''}>Capture</option><option value="narration" ${selectedPhase === 'narration' ? 'selected' : ''}>Audio + sous-titres</option><option value="avatar" ${selectedPhase === 'avatar' ? 'selected' : ''}>Synchronisation de la bouche</option><option value="render" ${selectedPhase === 'render' ? 'selected' : ''}>Montage + musique</option></select>
@@ -224,7 +224,7 @@ function renderScenarioLibrary(project) {
   return `<div class="section-title"><div><h2>Structure des scénarios</h2><p class="muted">Chaque carte représente un fichier YAML, présenté sous forme lisible.</p></div><button class="primary" data-new-journey>＋ Nouveau scénario</button></div>
     <div class="library-list">${project.journeys.map((journey) => `<article class="library-card">
       <div class="library-main"><span class="badge ${journey.status}">${escapeHtml(statusLabels[journey.status] || journey.status)}</span><div><h3>${escapeHtml(journey.title)}</h3><p>${escapeHtml(journey.description)}</p><div class="meta"><span>${journey.chapters.length} chapitres</span><span>${journey.chapters.reduce((sum, chapter) => sum + chapter.steps, 0)} étapes</span><span>${escapeHtml(journey.audience)}</span></div></div></div>
-      <div class="library-actions"><button class="primary" data-edit-journey="${journey.id}">Ouvrir</button><button class="ghost" data-duplicate-journey="${journey.id}" data-title="${escapeHtml(journey.title)}">Dupliquer</button></div>
+      <div class="library-actions">${journey.status !== 'ready' ? `<button class="primary" data-ready-journey="${journey.id}">Rendre prêt</button>` : ''}<button class="${journey.status === 'ready' ? 'primary' : 'ghost'}" data-edit-journey="${journey.id}">Ouvrir</button><button class="ghost" data-duplicate-journey="${journey.id}" data-title="${escapeHtml(journey.title)}">Dupliquer</button></div>
     </article>`).join('') || '<div class="empty compact-empty"><p>Aucun scénario. Créez le premier parcours visuel.</p></div>'}</div>`;
 }
 
@@ -259,8 +259,8 @@ function renderJourneyEditor(project) {
   if (!state.journeyDoc) return '<div class="editor-loading"><div class="skeleton"></div></div>';
   const journey = state.journeyDoc.journey;
   return `<form id="journey-editor" class="editor-form">
-    <div class="editor-toolbar"><div><button class="back-link" type="button" data-project-tab="scenarios">← Tous les scénarios</button><h2>${escapeHtml(journey.title)}</h2><p class="muted">${escapeHtml(state.journeyDoc.file)} · identifiant immuable <code>${escapeHtml(journey.id)}</code></p></div><div><span class="save-state">${state.dirty ? 'Modifications non enregistrées' : 'À jour'}</span><button class="primary submit" type="submit">Enregistrer</button></div></div>
-    <section class="editor-panel"><h3>Informations générales</h3><div class="field-grid"><label>Titre<input name="title" required value="${escapeHtml(journey.title)}"></label><label>Public<input name="audience" required value="${escapeHtml(journey.audience)}"></label><label>Type<select name="kind">${['overview','commercial','tutorial','proof'].map(value => `<option ${journey.kind === value ? 'selected' : ''}>${value}</option>`).join('')}</select></label><label>État<select name="status">${['draft','ready','planned'].map(value => `<option ${journey.status === value ? 'selected' : ''}>${value}</option>`).join('')}</select></label><label>Langue<input name="language" required value="${escapeHtml(journey.language)}"></label><label>Format<input value="${journey.viewport.width} × ${journey.viewport.height}" disabled title="La taille de capture reste définie par le scénario"></label><label class="wide">Description<textarea name="description" required>${escapeHtml(journey.description)}</textarea></label></div></section>
+    <div class="editor-toolbar"><div><button class="back-link" type="button" data-project-tab="scenarios">← Tous les scénarios</button><h2>${escapeHtml(journey.title)}</h2><p class="muted">${escapeHtml(state.journeyDoc.file)} · identifiant immuable <code>${escapeHtml(journey.id)}</code></p></div><div><span class="save-state">${state.dirty ? 'Modifications non enregistrées' : 'À jour'}</span><button class="ghost submit" type="submit">Enregistrer</button>${journey.status !== 'ready' ? '<button class="primary submit" type="submit" data-save-ready>Enregistrer et rendre prêt</button>' : ''}</div></div>
+    <section class="editor-panel"><h3>Informations générales</h3><div class="field-grid"><label>Titre<input name="title" required value="${escapeHtml(journey.title)}"></label><label>Public<input name="audience" required value="${escapeHtml(journey.audience)}"></label><label>Type<select name="kind">${[['overview','Vue d’ensemble'],['commercial','Commercial'],['tutorial','Tutoriel'],['proof','Preuve interne']].map(([value,label]) => `<option value="${value}" ${journey.kind === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label>État<select name="status"><option value="draft" ${journey.status === 'draft' ? 'selected' : ''}>Brouillon — non exécutable</option><option value="ready" ${journey.status === 'ready' ? 'selected' : ''}>Prêt — exécutable</option><option value="planned" ${journey.status === 'planned' ? 'selected' : ''}>Planifié — non exécutable</option></select><small>Le passage à « Prêt » autorise l’exécution après validation.</small></label><label>Langue<input name="language" required value="${escapeHtml(journey.language)}"></label><label>Format<input value="${journey.viewport.width} × ${journey.viewport.height}" disabled title="La taille de capture reste définie par le scénario"></label><label class="wide">Description<textarea name="description" required>${escapeHtml(journey.description)}</textarea></label></div></section>
     <details class="editor-panel"><summary><strong>Persona et présentation</strong><span>Compte de démonstration et avatar 2D</span></summary><div class="field-grid"><label class="check-label wide"><input name="personaEnabled" type="checkbox" ${journey.persona ? 'checked' : ''}> Utiliser un persona</label><label>Clé du persona<input name="personaKey" value="${escapeHtml(journey.persona?.key || 'utilisateur-demo')}"></label><label>Nom affiché<input name="personaName" value="${escapeHtml(journey.persona?.displayName || 'Utilisateur de démonstration')}"></label><label class="wide">Adresse e-mail<input name="personaEmail" type="email" value="${escapeHtml(journey.persona?.email || '')}"></label><label class="check-label wide"><input name="presenterEnabled" type="checkbox" ${journey.presenter ? 'checked' : ''}> Afficher un présentateur</label><label>Nom<input name="presenterName" value="${escapeHtml(journey.presenter?.name || 'Guide')}"></label><label>Initiales<input name="presenterInitials" maxlength="4" value="${escapeHtml(journey.presenter?.initials || 'DG')}"></label>${assetField('Image au repos', 'presenterAsset', journey.presenter?.asset || '', 'presenter')}${assetField('Petite bouche', 'presenterMouthSmall', journey.presenter?.mouthAssets?.small || '', 'presenter')}${assetField('Bouche ronde', 'presenterMouthRound', journey.presenter?.mouthAssets?.round || '', 'presenter')}${assetField('Bouche large', 'presenterMouthWide', journey.presenter?.mouthAssets?.wide || '', 'presenter')}<label>Position<select name="presenterPlacement"><option value="bottom-right" ${journey.presenter?.placement !== 'bottom-left' ? 'selected' : ''}>En bas à droite</option><option value="bottom-left" ${journey.presenter?.placement === 'bottom-left' ? 'selected' : ''}>En bas à gauche</option></select></label><label>Visibilité<select name="presenterVisibility"><option value="always" ${journey.presenter?.visibility === 'always' ? 'selected' : ''}>Toujours</option><option value="narration" ${journey.presenter?.visibility === 'narration' ? 'selected' : ''}>Pendant la narration</option><option value="never" ${journey.presenter?.visibility === 'never' ? 'selected' : ''}>Masqué</option></select></label></div></details>
     <details class="editor-panel"><summary><strong>Musique</strong><span>Piste facultative, volume et licence</span></summary><div class="field-grid"><label class="check-label wide"><input name="soundtrackEnabled" type="checkbox" ${journey.soundtrack ? 'checked' : ''}> Ajouter une musique</label>${assetField('Fichier audio', 'soundtrackAsset', journey.soundtrack?.asset || 'music/theme.mp3', 'music')}<label>Licence<input name="soundtrackLicense" value="${escapeHtml(journey.soundtrack?.license || 'Licence à renseigner')}"></label><label>Volume (dB)<input name="gainDb" type="number" max="0" value="${journey.soundtrack?.gainDb ?? -25}"></label><label>Réduction sous la voix (dB)<input name="duckingDb" type="number" max="0" value="${journey.soundtrack?.duckingDb ?? -8}"></label><label>Fondu d’entrée (ms)<input name="fadeInMs" type="number" min="0" value="${journey.soundtrack?.fadeInMs ?? 1200}"></label><label>Fondu de sortie (ms)<input name="fadeOutMs" type="number" min="0" value="${journey.soundtrack?.fadeOutMs ?? 1800}"></label><label class="check-label"><input name="soundtrackLoop" type="checkbox" ${journey.soundtrack?.loop !== false ? 'checked' : ''}> Lire en boucle</label></div><p class="muted">Le fichier est copié dans les médias publics du projet. Conservez sa licence et son origine.</p></details>
     <section class="editor-panel"><div class="panel-head"><div><h3>Préparation de session</h3><p>Ces étapes s’exécutent avant la chronologie et ne sont pas conservées dans la vidéo.</p></div><button class="ghost" type="button" data-add-setup-step>＋ Ajouter</button></div><div class="steps setup-steps">${journey.setup.length ? journey.setup.map((step, stepIndex) => `<div class="step-row"><span class="step-number">${stepIndex + 1}</span><div><strong>${escapeHtml(stepLabel(step))}</strong><small>${escapeHtml(step.caption || 'Étape technique')} · ${step.holdMs} ms</small></div><div class="row-actions"><button class="ghost mini" type="button" data-move-step="up" data-setup data-step="${stepIndex}" ${stepIndex === 0 ? 'disabled' : ''}>↑</button><button class="ghost mini" type="button" data-move-step="down" data-setup data-step="${stepIndex}" ${stepIndex === journey.setup.length - 1 ? 'disabled' : ''}>↓</button><button class="ghost mini" type="button" data-edit-step data-setup data-step="${stepIndex}">Modifier</button><button class="danger mini" type="button" data-remove-step data-setup data-step="${stepIndex}">×</button></div></div>`).join('') : '<p class="muted empty-steps">Aucune préparation : le scénario démarre directement.</p>'}</div></section>
@@ -544,6 +544,16 @@ function syncJourneyFromForm(form) {
   return journey;
 }
 
+async function makeJourneyReady(journeyId) {
+  const document = await api(`/api/projects/${state.selected}/journeys/${journeyId}`);
+  if (document.journey.status === 'ready') return document;
+  document.journey.status = 'ready';
+  return api(`/api/projects/${state.selected}/journeys/${journeyId}`, {
+    method: 'PUT',
+    body: JSON.stringify({journey: document.journey, revision: document.revision}),
+  });
+}
+
 function confirmAction(title, message, label, action) {
   $('#confirm-title').textContent = title;
   $('#confirm-message').textContent = message;
@@ -674,6 +684,13 @@ document.addEventListener('click', async (event) => {
     return render();
   }
   try {
+    if (button.dataset.readyJourney) {
+      button.disabled = true;
+      button.textContent = 'Validation…';
+      await makeJourneyReady(button.dataset.readyJourney);
+      notify('Scénario validé et rendu prêt. Vous pouvez maintenant l’exécuter.');
+      await refresh();
+    }
     if (button.dataset.systemAction) {
       button.disabled = true;
       await api('/api/system/tasks', {method: 'POST', body: JSON.stringify({action: button.dataset.systemAction})});
@@ -749,6 +766,8 @@ document.addEventListener('submit', async (event) => {
   const form = event.target;
   if (form.id !== 'config-editor' && form.id !== 'journey-editor') return;
   event.preventDefault();
+  const makingReady = form.id === 'journey-editor' && event.submitter?.hasAttribute('data-save-ready');
+  if (makingReady) form.elements.status.value = 'ready';
   if (!validateForm(form)) return;
   setFormBusy(form, true, 'Enregistrement…');
   try {
@@ -776,7 +795,7 @@ document.addEventListener('submit', async (event) => {
       const journey = syncJourneyFromForm(form);
       state.journeyDoc = await api(`/api/projects/${state.selected}/journeys/${journey.id}`, {method: 'PUT', body: JSON.stringify({journey, revision: state.journeyDoc.revision})});
       state.dirty = false;
-      notify('Scénario enregistré et validé.');
+      notify(makingReady ? 'Scénario enregistré, validé et prêt à être exécuté.' : 'Scénario enregistré et validé.');
       await refresh();
     }
     render();
