@@ -35,8 +35,38 @@ carte avec **Rendre prêt**, ou depuis l’éditeur avec **Enregistrer et rendre
 prêt**. Dans les deux cas, Demo Studio relit la dernière révision, valide le
 document complet, crée sa sauvegarde `.bak` et passe son état à `ready`.
 
-Les étapes peuvent être ajoutées, modifiées, retirées et réordonnées. Un
+Les étapes peuvent être ajoutées, modifiées, retirées et réordonnées avec les
+boutons ou par glisser-déposer. Un
 chapitre conserve toujours au moins une étape.
+
+## Médiathèque
+
+L’onglet **Médias** regroupe :
+
+- les musiques de fond avec lecteur audio ;
+- les images du présentateur et ses variantes de bouche avec aperçu ;
+- les narrations générées, classées par scénario et chapitre.
+
+Les boutons d’import utilisent le sélecteur natif et copient les fichiers dans
+le projet. Les fichiers sont servis uniquement depuis le dossier public du
+projet après validation de leur chemin et de leur format.
+
+## Enregistrement guidé
+
+L’onglet **Enregistrer** ouvre la surface choisie dans une fenêtre Playwright
+visible. Demo Studio enregistre les navigations, clics, saisies, sélections et
+imports de fichiers. Les champs secrets deviennent des références à des
+variables d’environnement et leur valeur n’est jamais écrite dans le YAML.
+
+Après chaque action, Studio conserve une miniature de contrôle et affiche le
+dernier écran dans le panneau du parcours. Ces aperçus servent uniquement à la
+relecture de la session ; ils ne remplacent pas les captures finales.
+
+La session peut être mise en pause et découpée en chapitres avec une narration.
+À la fin, elle produit un scénario `draft` dans `journeys/`. Ce brouillon doit
+être relu dans l’éditeur, puis rendu prêt. La capture vidéo finale reste un
+rejeu déterministe du YAML : les hésitations du parcours manuel ne sont donc
+pas conservées.
 
 ## Sauvegarde
 

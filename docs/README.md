@@ -13,6 +13,7 @@ rapide et l’utilisation de la CLI.
 - [Exécutions, checkpoints et reprise](runs-and-resume.md)
 - [Administration du système](system.md)
 - [Serveur MCP et automatisation](mcp.md)
+- [Agent local et mode hybride](hybrid-agent.md)
 - [Architecture](architecture.md)
 
 ## Sources de vérité

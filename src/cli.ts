@@ -11,6 +11,7 @@ import {renderJourney} from './render.js';
 import {describeRunState, readRunState, resetRun} from './state.js';
 import {startStudio} from './studio.js';
 import {startMcp} from './mcp.js';
+import {startAgent} from './agent.js';
 
 function option(name: string) {
   const index = process.argv.indexOf(`--${name}`);
@@ -34,6 +35,7 @@ Usage:
   demo-studio init [directory]
   demo-studio doctor
   demo-studio studio [--port 4173]
+  demo-studio agent [--port 4174] [--host 127.0.0.1] [--token <secret>] [--origin <url>]
   demo-studio mcp
   demo-studio list [--project demo.config.yaml]
   demo-studio validate [--project demo.config.yaml]
@@ -71,6 +73,23 @@ async function main() {
     const studio = await startStudio({port});
     console.log(`Demo Studio is running at ${studio.url}`);
     console.log('Press Ctrl+C to stop.');
+    return;
+  }
+  if (command === 'agent') {
+    const configuredPort = option('port');
+    const port = configuredPort ? Number.parseInt(configuredPort, 10) : 4174;
+    if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error('Invalid --port value.');
+    const configuredToken = option('token') ?? process.env.DEMO_STUDIO_AGENT_TOKEN;
+    const agent = await startAgent({
+      port,
+      host: option('host'),
+      token: configuredToken,
+      origin: option('origin') ?? process.env.DEMO_STUDIO_AGENT_ORIGIN,
+    });
+    console.log(`Demo Studio agent is listening at ${agent.url}`);
+    if (!configuredToken) console.log(`Session token: ${agent.token}`);
+    else console.log('Authentication token loaded from configuration.');
+    console.log('Only structured Demo Studio tasks are accepted. Press Ctrl+C to stop.');
     return;
   }
   if (command === 'mcp') {

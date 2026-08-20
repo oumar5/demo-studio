@@ -26,6 +26,7 @@ Le projet consommateur possède :
 content project ──► @demo-studio/cli
                          │
                          ├── local Studio API + UI
+                         ├── authenticated local agent
                          ├── project registry + job queue
                          ├── schema
                          ├── Playwright capture
@@ -34,6 +35,11 @@ content project ──► @demo-studio/cli
 
 optional provider ───────► provider contract
 ```
+
+Le Studio, le MCP et l’agent soumettent le même contrat sérialisable
+`run_journey`. Un résolveur local transforme ensuite les seuls identifiants du
+projet et du scénario en contexte d’exécution. Aucun chemin ou objet interne ne
+fait partie du message transportable, et aucune commande shell n’est acceptée.
 
 Le noyau ne doit jamais dépendre d’un projet consommateur ou d’un fournisseur optionnel.
 

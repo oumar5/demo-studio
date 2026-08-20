@@ -13,6 +13,7 @@ export type RunState = {
   status: RunStatus;
   completedPhases: RunPhase[];
   completedChapters: number;
+  phaseFingerprints?: Partial<Record<RunPhase, string>>;
   chapterId?: string;
   chapterIndex?: number;
   stepIndex?: number;
@@ -64,22 +65,55 @@ export function hasCompleted(state: RunState | undefined, phase: RunPhase) {
   return state?.completedPhases.includes(phase) ?? false;
 }
 
-export async function startPhase(project: ProjectContext, journeyId: string, phase: RunPhase) {
+export async function startPhase(
+  project: ProjectContext,
+  journeyId: string,
+  phase: RunPhase,
+  fingerprint?: string,
+) {
   const previous = await readRunState(project, journeyId);
   const order: RunPhase[] = ['capture', 'narration', 'avatar', 'render'];
   const completedPhases = (previous?.completedPhases ?? []).filter((item) => order.indexOf(item) < order.indexOf(phase));
-  return writeRunState(project, journeyId, {phase, status: 'running', completedPhases, error: undefined});
+  const phaseFingerprints = Object.fromEntries(
+    Object.entries(previous?.phaseFingerprints ?? {}).filter(([item]) => (
+      order.indexOf(item as RunPhase) < order.indexOf(phase)
+    )),
+  );
+  if (fingerprint) phaseFingerprints[phase] = fingerprint;
+  return writeRunState(project, journeyId, {
+    phase,
+    status: 'running',
+    completedPhases,
+    phaseFingerprints,
+    error: undefined,
+  });
 }
 
-export async function completePhase(project: ProjectContext, journeyId: string, phase: RunPhase) {
+export async function completePhase(
+  project: ProjectContext,
+  journeyId: string,
+  phase: RunPhase,
+  fingerprint?: string,
+) {
   const previous = await readRunState(project, journeyId);
   const completedPhases = [...new Set([...(previous?.completedPhases ?? []), phase])];
+  const phaseFingerprints = {...previous?.phaseFingerprints};
+  if (fingerprint) phaseFingerprints[phase] = fingerprint;
   return writeRunState(project, journeyId, {
     phase,
     status: 'completed',
     completedPhases,
+    phaseFingerprints,
     error: undefined,
   });
+}
+
+export function hasReusablePhase(
+  state: RunState | undefined,
+  phase: RunPhase,
+  fingerprint: string,
+) {
+  return hasCompleted(state, phase) && state?.phaseFingerprints?.[phase] === fingerprint;
 }
 
 export async function failPhase(project: ProjectContext, journeyId: string, phase: RunPhase, error: unknown) {
@@ -103,7 +137,7 @@ export async function resetRun(project: ProjectContext, journeyId: string, langu
   if (language) await rm(join(project.outputDir, `${journeyId}-${language}.mp4`), {force: true});
 }
 
-export function effectiveRunStatus(state: RunState | undefined): RunStatus | 'interrupted' | 'not-started' {
+export function effectiveRunStatus(state: RunState | undefined): RunStatus | 'interrupted' | 'outdated' | 'not-started' {
   if (!state) return 'not-started';
   let status: RunStatus | 'interrupted' = state.status;
   if (state.status === 'running' && state.processId) {

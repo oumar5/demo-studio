@@ -9,6 +9,8 @@ const state = {
   view: localStorage.getItem('demo-studio-view') || 'projects',
   system: null,
   systemTasks: [],
+  assets: [],
+  recordings: [],
   projectSection: localStorage.getItem('demo-studio-project-section') || 'runs',
   configDoc: null,
   journeyDoc: null,
@@ -19,9 +21,10 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const escapeHtml = (value = '') => String(value).replace(/[&<>'"]/g, (character) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'}[character]));
 const cleanText = (value = '') => String(value).replace(/[\u001b\u009b][[\]()#;?]*(?:(?:(?:[a-zA-Z\d]*(?:;[-a-zA-Z\d\/#&.:=?%@~_]+)*)?\u0007)|(?:(?:\d{1,4}(?:[;:]\d{0,4})*)?[\dA-PR-TZcf-nq-uy=><~]))/g, '');
-const statusLabels = {ready: 'Prêt', draft: 'Brouillon', planned: 'Planifié', queued: 'En attente', running: 'En cours', completed: 'Terminé', failed: 'Erreur', cancelled: 'En pause', interrupted: 'Interrompu'};
+const statusLabels = {ready: 'Prêt', draft: 'Brouillon', planned: 'Planifié', queued: 'En attente', running: 'En cours', completed: 'Terminé', failed: 'Erreur', cancelled: 'En pause', interrupted: 'Interrompu', outdated: 'À régénérer', recording: 'Enregistrement', paused: 'En pause', stopped: 'Terminé'};
 let dialogTrigger = null;
 let backdropPointerDown = null;
+let draggedStep = null;
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -121,6 +124,7 @@ function latestJob(projectId, journeyId) {
 function runProgress(journey, job) {
   if (job) return job.progress;
   if (!journey.run) return 0;
+  if (journey.run.status === 'outdated') return journey.run.outdatedPhases?.includes('capture') ? 0 : 82;
   if (journey.run.completedPhases?.includes('render')) return 100;
   if (journey.run.phase === 'render') return 82;
   if (journey.run.phase === 'avatar') return 68;
@@ -136,6 +140,9 @@ function progressLabel(journey, job) {
   }
   const run = journey.run;
   if (!run) return 'Pas encore exécuté';
+  if (run.status === 'outdated') return run.outdatedPhases?.includes('render') && !journey.output
+    ? 'Export manquant · montage à relancer'
+    : `Configuration modifiée · reprendre à partir de ${run.outdatedPhases?.[0] || 'capture'}`;
   if (run.status === 'failed') return `Erreur · ${cleanText(run.error || run.phase)}`;
   if (run.status === 'cancelled') return 'En pause · reprise disponible';
   if (run.status === 'interrupted') return 'Interrompu · reprise disponible';
@@ -166,9 +173,9 @@ function runButton(journey, job) {
   if (journey.status !== 'ready') return `<button class="primary" data-ready-journey="${journey.id}">Rendre prêt</button>`;
   if (job?.status === 'queued') return `<button class="danger" data-stop="${job.id}" data-stop-mode="cancel">Annuler</button>`;
   if (job) return `<button class="pause" data-stop="${job.id}" data-stop-mode="pause">Mettre en pause</button>`;
-  const resumable = journey.run && ['failed', 'cancelled', 'interrupted'].includes(journey.run.status);
+  const resumable = journey.run && ['failed', 'cancelled', 'interrupted', 'outdated'].includes(journey.run.status);
   const partial = journey.run?.completedPhases?.length > 0 && !journey.run.completedPhases.includes('render');
-  const label = resumable ? 'Reprendre' : partial ? 'Continuer' : journey.output ? 'Régénérer' : 'Exécuter';
+  const label = journey.run?.status === 'outdated' ? 'Mettre à jour' : resumable ? 'Reprendre' : partial ? 'Continuer' : journey.output ? 'Régénérer' : 'Exécuter';
   return `<button class="primary" data-run="${journey.id}" data-resume="${resumable || partial}">${label}</button>`;
 }
 
@@ -180,7 +187,7 @@ function scenarioCard(project, journey) {
   const steps = journey.chapters.reduce((sum, chapter) => sum + chapter.steps, 0);
   const logs = cleanText(last?.logs?.slice(-8).join('\n'));
   const selectedPhase = state.phaseSelections.get(journey.id) || 'all';
-  const completed = new Set(journey.run?.completedPhases || []);
+  const completed = new Set((journey.run?.completedPhases || []).filter((phase) => !(journey.run?.outdatedPhases || []).includes(phase)));
   const pipeline = [['capture','Capture'],['narration','Audio + sous-titres'],['avatar','Bouche'],['render','Montage + musique']];
   return `<article class="card">
     <div class="card-top"><div><h3>${escapeHtml(journey.title)}</h3><p>${escapeHtml(journey.description)}</p></div><span class="badge ${escapeHtml(status)}">${escapeHtml(statusLabels[status] || status)}</span></div>
@@ -204,6 +211,8 @@ function projectHeader(project, body) {
   const tabs = [
     ['runs', 'Exécutions'],
     ['scenarios', 'Scénarios'],
+    ['media', 'Médias'],
+    ['recorder', 'Enregistrer'],
     ['config', 'Configuration'],
   ];
   return `<div class="project-head"><p class="path" title="${escapeHtml(project.path)}">${escapeHtml(project.path)}</p><div class="project-actions"><button class="ghost" data-action="refresh">Actualiser</button><button class="danger" data-remove="${project.id}">Retirer</button></div></div>
@@ -226,6 +235,42 @@ function renderScenarioLibrary(project) {
       <div class="library-main"><span class="badge ${journey.status}">${escapeHtml(statusLabels[journey.status] || journey.status)}</span><div><h3>${escapeHtml(journey.title)}</h3><p>${escapeHtml(journey.description)}</p><div class="meta"><span>${journey.chapters.length} chapitres</span><span>${journey.chapters.reduce((sum, chapter) => sum + chapter.steps, 0)} étapes</span><span>${escapeHtml(journey.audience)}</span></div></div></div>
       <div class="library-actions">${journey.status !== 'ready' ? `<button class="primary" data-ready-journey="${journey.id}">Rendre prêt</button>` : ''}<button class="${journey.status === 'ready' ? 'primary' : 'ghost'}" data-edit-journey="${journey.id}">Ouvrir</button><button class="ghost" data-duplicate-journey="${journey.id}" data-title="${escapeHtml(journey.title)}">Dupliquer</button></div>
     </article>`).join('') || '<div class="empty compact-empty"><p>Aucun scénario. Créez le premier parcours visuel.</p></div>'}</div>`;
+}
+
+function mediaUrl(projectId, path) {
+  return `/api/projects/${projectId}/assets/file?path=${encodeURIComponent(path)}`;
+}
+
+function renderMediaLibrary(project) {
+  const groups = [
+    ['music', 'Musiques', 'Pistes de fond disponibles pour les scénarios.'],
+    ['presenter', 'Avatars', 'Images au repos et formes de bouche.'],
+    ['narration', 'Narrations générées', 'Audios produits pour chaque chapitre.'],
+  ];
+  return `<div class="section-title"><div><h2>Médiathèque</h2><p class="muted">Écoutez les audios et contrôlez les avatars sans manipuler les chemins.</p></div><div class="media-actions"><button class="ghost" data-media-import="music">＋ Musique</button><button class="primary" data-media-import="presenter">＋ Avatar</button></div></div>
+    <div class="media-sections">${groups.map(([kind,title,description]) => {
+      const items = state.assets.filter((asset) => asset.kind === kind);
+      return `<section class="media-section"><div class="panel-head"><div><h3>${title}</h3><p>${description}</p></div><span class="media-count">${items.length}</span></div><div class="media-grid">${items.map((asset) => `<article class="media-card">
+        ${kind === 'presenter' ? `<div class="avatar-preview"><img src="${mediaUrl(project.id, asset.path)}" alt="${escapeHtml(asset.name)}"></div>` : `<audio controls preload="metadata" src="${mediaUrl(project.id, asset.path)}"></audio>`}
+        <strong>${escapeHtml(asset.name)}</strong><small>${escapeHtml(asset.path)} · ${formatBytes(asset.size)}</small>
+      </article>`).join('') || '<div class="media-empty">Aucun média dans cette catégorie.</div>'}</div></section>`;
+    }).join('')}</div>`;
+}
+
+function activeRecording(projectId) {
+  return state.recordings.find((recording) => recording.projectId === projectId && ['recording','paused'].includes(recording.status));
+}
+
+function renderRecorder(project) {
+  const recording = activeRecording(project.id);
+  if (!state.configDoc) return '<div class="editor-loading"><div class="skeleton"></div></div>';
+  if (!recording) return `<section class="recorder-hero"><div><p class="eyebrow">PARCOURS GUIDÉ</p><h2>Transformez vos clics en scénario</h2><p>Demo Studio ouvre le produit dans une fenêtre contrôlée, enregistre les actions utiles et génère un YAML brouillon. La vidéo finale sera ensuite produite par un rejeu propre.</p></div></section>
+    <form id="recorder-start-form" class="editor-panel recorder-form"><h3>Démarrer un parcours</h3><div class="field-grid"><label>Surface<select name="surface">${Object.entries(state.configDoc.config.surfaces).map(([name,value]) => `<option value="${escapeHtml(name)}">${escapeHtml(name)} · ${escapeHtml(value.baseUrl)}</option>`).join('')}</select></label><label>Titre du premier chapitre<input name="chapterTitle" required value="Découvrir le produit"></label><label class="wide">Narration du chapitre<textarea name="narration" required>Présentez la valeur principale de ce parcours.</textarea></label></div><div class="recorder-actions"><button class="primary submit" type="submit">● Ouvrir et enregistrer</button></div><p class="form-error" role="alert" hidden></p></form>`;
+  const latestPreview = recording.previews?.at(-1);
+  return `<section class="recorder-live"><div><span class="recording-dot"></span><p class="eyebrow">SESSION ${escapeHtml(recording.status.toUpperCase())}</p><h2>${recording.actionCount} action${recording.actionCount > 1 ? 's' : ''} enregistrée${recording.actionCount > 1 ? 's' : ''}</h2><p class="muted">Interagissez avec la fenêtre du produit. Revenez ici pour créer un chapitre ou terminer.</p></div><div class="recorder-actions"><button class="ghost" data-recorder-toggle="${recording.status === 'paused' ? 'resume' : 'pause'}">${recording.status === 'paused' ? 'Reprendre' : 'Pause'}</button><button class="danger" data-recorder-cancel>Annuler</button></div></section>
+    <div class="recorder-layout"><section class="editor-panel"><h3>Parcours enregistré</h3>${latestPreview ? `<figure class="recorder-preview"><img src="${mediaUrl(project.id, latestPreview.path)}" alt="Dernier écran enregistré"><figcaption>Dernier écran · ${recording.previews.length} aperçu${recording.previews.length > 1 ? 's' : ''}</figcaption></figure>` : '<div class="recorder-preview empty"><span>Le premier aperçu apparaîtra après une action.</span></div>'}<div class="recorded-chapters">${recording.chapters.map((chapter,index) => `<article><span>${index + 1}</span><div><strong>${escapeHtml(chapter.title)}</strong><small>${chapter.steps.length} action${chapter.steps.length > 1 ? 's' : ''} · ${escapeHtml(chapter.narration)}</small>${chapter.steps.slice(-4).map((step) => `<code>${escapeHtml(stepLabel(step))}</code>`).join('')}</div></article>`).join('')}</div></section>
+    <div><form id="recorder-chapter-form" class="editor-panel"><h3>Nouveau chapitre</h3><label>Titre<input name="title" required placeholder="Ex. Configurer le projet"></label><label>Narration<textarea name="narration" required placeholder="Texte prononcé pendant ce chapitre"></textarea></label><button class="ghost submit" type="submit">＋ Ajouter le chapitre</button><p class="form-error" role="alert" hidden></p></form>
+    <form id="recorder-finish-form" class="editor-panel"><h3>Terminer et générer le YAML</h3><label>Titre du scénario<input name="title" required value="Parcours enregistré"></label><label>Identifiant<input name="id" required pattern="[a-z0-9][a-z0-9-]*" value="parcours-enregistre"></label><label>Public<input name="audience" required value="Utilisateurs"></label><button class="primary submit" type="submit" ${recording.actionCount ? '' : 'disabled'}>Générer le scénario brouillon</button><p class="form-error" role="alert" hidden></p></form></div></div>`;
 }
 
 function renderConfigEditor(project) {
@@ -263,11 +308,11 @@ function renderJourneyEditor(project) {
     <section class="editor-panel"><h3>Informations générales</h3><div class="field-grid"><label>Titre<input name="title" required value="${escapeHtml(journey.title)}"></label><label>Public<input name="audience" required value="${escapeHtml(journey.audience)}"></label><label>Type<select name="kind">${[['overview','Vue d’ensemble'],['commercial','Commercial'],['tutorial','Tutoriel'],['proof','Preuve interne']].map(([value,label]) => `<option value="${value}" ${journey.kind === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label>État<select name="status"><option value="draft" ${journey.status === 'draft' ? 'selected' : ''}>Brouillon — non exécutable</option><option value="ready" ${journey.status === 'ready' ? 'selected' : ''}>Prêt — exécutable</option><option value="planned" ${journey.status === 'planned' ? 'selected' : ''}>Planifié — non exécutable</option></select><small>Le passage à « Prêt » autorise l’exécution après validation.</small></label><label>Langue<input name="language" required value="${escapeHtml(journey.language)}"></label><label>Format<input value="${journey.viewport.width} × ${journey.viewport.height}" disabled title="La taille de capture reste définie par le scénario"></label><label class="wide">Description<textarea name="description" required>${escapeHtml(journey.description)}</textarea></label></div></section>
     <details class="editor-panel"><summary><strong>Persona et présentation</strong><span>Compte de démonstration et avatar 2D</span></summary><div class="field-grid"><label class="check-label wide"><input name="personaEnabled" type="checkbox" ${journey.persona ? 'checked' : ''}> Utiliser un persona</label><label>Clé du persona<input name="personaKey" value="${escapeHtml(journey.persona?.key || 'utilisateur-demo')}"></label><label>Nom affiché<input name="personaName" value="${escapeHtml(journey.persona?.displayName || 'Utilisateur de démonstration')}"></label><label class="wide">Adresse e-mail<input name="personaEmail" type="email" value="${escapeHtml(journey.persona?.email || '')}"></label><label class="check-label wide"><input name="presenterEnabled" type="checkbox" ${journey.presenter ? 'checked' : ''}> Afficher un présentateur</label><label>Nom<input name="presenterName" value="${escapeHtml(journey.presenter?.name || 'Guide')}"></label><label>Initiales<input name="presenterInitials" maxlength="4" value="${escapeHtml(journey.presenter?.initials || 'DG')}"></label>${assetField('Image au repos', 'presenterAsset', journey.presenter?.asset || '', 'presenter')}${assetField('Petite bouche', 'presenterMouthSmall', journey.presenter?.mouthAssets?.small || '', 'presenter')}${assetField('Bouche ronde', 'presenterMouthRound', journey.presenter?.mouthAssets?.round || '', 'presenter')}${assetField('Bouche large', 'presenterMouthWide', journey.presenter?.mouthAssets?.wide || '', 'presenter')}<label>Position<select name="presenterPlacement"><option value="bottom-right" ${journey.presenter?.placement !== 'bottom-left' ? 'selected' : ''}>En bas à droite</option><option value="bottom-left" ${journey.presenter?.placement === 'bottom-left' ? 'selected' : ''}>En bas à gauche</option></select></label><label>Visibilité<select name="presenterVisibility"><option value="always" ${journey.presenter?.visibility === 'always' ? 'selected' : ''}>Toujours</option><option value="narration" ${journey.presenter?.visibility === 'narration' ? 'selected' : ''}>Pendant la narration</option><option value="never" ${journey.presenter?.visibility === 'never' ? 'selected' : ''}>Masqué</option></select></label></div></details>
     <details class="editor-panel"><summary><strong>Musique</strong><span>Piste facultative, volume et licence</span></summary><div class="field-grid"><label class="check-label wide"><input name="soundtrackEnabled" type="checkbox" ${journey.soundtrack ? 'checked' : ''}> Ajouter une musique</label>${assetField('Fichier audio', 'soundtrackAsset', journey.soundtrack?.asset || 'music/theme.mp3', 'music')}<label>Licence<input name="soundtrackLicense" value="${escapeHtml(journey.soundtrack?.license || 'Licence à renseigner')}"></label><label>Volume (dB)<input name="gainDb" type="number" max="0" value="${journey.soundtrack?.gainDb ?? -25}"></label><label>Réduction sous la voix (dB)<input name="duckingDb" type="number" max="0" value="${journey.soundtrack?.duckingDb ?? -8}"></label><label>Fondu d’entrée (ms)<input name="fadeInMs" type="number" min="0" value="${journey.soundtrack?.fadeInMs ?? 1200}"></label><label>Fondu de sortie (ms)<input name="fadeOutMs" type="number" min="0" value="${journey.soundtrack?.fadeOutMs ?? 1800}"></label><label class="check-label"><input name="soundtrackLoop" type="checkbox" ${journey.soundtrack?.loop !== false ? 'checked' : ''}> Lire en boucle</label></div><p class="muted">Le fichier est copié dans les médias publics du projet. Conservez sa licence et son origine.</p></details>
-    <section class="editor-panel"><div class="panel-head"><div><h3>Préparation de session</h3><p>Ces étapes s’exécutent avant la chronologie et ne sont pas conservées dans la vidéo.</p></div><button class="ghost" type="button" data-add-setup-step>＋ Ajouter</button></div><div class="steps setup-steps">${journey.setup.length ? journey.setup.map((step, stepIndex) => `<div class="step-row"><span class="step-number">${stepIndex + 1}</span><div><strong>${escapeHtml(stepLabel(step))}</strong><small>${escapeHtml(step.caption || 'Étape technique')} · ${step.holdMs} ms</small></div><div class="row-actions"><button class="ghost mini" type="button" data-move-step="up" data-setup data-step="${stepIndex}" ${stepIndex === 0 ? 'disabled' : ''}>↑</button><button class="ghost mini" type="button" data-move-step="down" data-setup data-step="${stepIndex}" ${stepIndex === journey.setup.length - 1 ? 'disabled' : ''}>↓</button><button class="ghost mini" type="button" data-edit-step data-setup data-step="${stepIndex}">Modifier</button><button class="danger mini" type="button" data-remove-step data-setup data-step="${stepIndex}">×</button></div></div>`).join('') : '<p class="muted empty-steps">Aucune préparation : le scénario démarre directement.</p>'}</div></section>
+    <section class="editor-panel"><div class="panel-head"><div><h3>Préparation de session</h3><p>Ces étapes s’exécutent avant la chronologie et ne sont pas conservées dans la vidéo. Faites glisser une ligne pour la réordonner.</p></div><button class="ghost" type="button" data-add-setup-step>＋ Ajouter</button></div><div class="steps setup-steps">${journey.setup.length ? journey.setup.map((step, stepIndex) => `<div class="step-row" draggable="true" data-drag-step="${stepIndex}" data-drag-setup><span class="step-number">${stepIndex + 1}</span><div><strong>${escapeHtml(stepLabel(step))}</strong><small>${escapeHtml(step.caption || 'Étape technique')} · ${step.holdMs} ms</small></div><div class="row-actions"><button class="ghost mini" type="button" data-move-step="up" data-setup data-step="${stepIndex}" ${stepIndex === 0 ? 'disabled' : ''}>↑</button><button class="ghost mini" type="button" data-move-step="down" data-setup data-step="${stepIndex}" ${stepIndex === journey.setup.length - 1 ? 'disabled' : ''}>↓</button><button class="ghost mini" type="button" data-edit-step data-setup data-step="${stepIndex}">Modifier</button><button class="danger mini" type="button" data-remove-step data-setup data-step="${stepIndex}">×</button></div></div>`).join('') : '<p class="muted empty-steps">Aucune préparation : le scénario démarre directement.</p>'}</div></section>
     <div class="section-title"><div><h2>Chapitres</h2><p class="muted">L’ordre présenté ici est l’ordre de la vidéo.</p></div><button class="ghost" type="button" data-add-chapter>＋ Ajouter un chapitre</button></div>
     <div class="chapter-list">${journey.chapters.map((chapter, chapterIndex) => `<section class="chapter-card" data-chapter-index="${chapterIndex}">
       <div class="chapter-index">${chapterIndex + 1}</div><div class="chapter-content"><div class="field-grid"><label>Titre<input data-chapter-title required value="${escapeHtml(chapter.title)}"></label><label>Identifiant<input data-chapter-id required pattern="[a-z0-9][a-z0-9-]*" value="${escapeHtml(chapter.id)}"></label><label class="wide">Narration<textarea data-chapter-narration required>${escapeHtml(chapter.narration)}</textarea></label></div>
-      <div class="chapter-process"><span>1 Capture</span><span>2 Audio</span><span>3 Sous-titres</span><span>4 Bouche</span><span>5 Composition</span></div><div class="steps"><div class="steps-head"><strong>Actions de capture</strong><button class="ghost mini" type="button" data-add-step="${chapterIndex}">＋ Ajouter</button></div>${chapter.steps.map((step, stepIndex) => `<div class="step-row"><span class="step-number">${stepIndex + 1}</span><div><strong>${escapeHtml(stepLabel(step))}</strong><small>${escapeHtml(step.caption || 'Sans légende')} · ${step.holdMs} ms</small></div><div class="row-actions"><button class="ghost mini" type="button" data-move-step="up" data-chapter="${chapterIndex}" data-step="${stepIndex}" ${stepIndex === 0 ? 'disabled' : ''}>↑</button><button class="ghost mini" type="button" data-move-step="down" data-chapter="${chapterIndex}" data-step="${stepIndex}" ${stepIndex === chapter.steps.length - 1 ? 'disabled' : ''}>↓</button><button class="ghost mini" type="button" data-edit-step data-chapter="${chapterIndex}" data-step="${stepIndex}">Modifier</button><button class="danger mini" type="button" data-remove-step data-chapter="${chapterIndex}" data-step="${stepIndex}">×</button></div></div>`).join('')}</div></div>
+      <div class="chapter-process"><span>1 Capture</span><span>2 Audio</span><span>3 Sous-titres</span><span>4 Bouche</span><span>5 Composition</span></div><div class="steps"><div class="steps-head"><strong>Actions de capture · glisser pour réordonner</strong><button class="ghost mini" type="button" data-add-step="${chapterIndex}">＋ Ajouter</button></div>${chapter.steps.map((step, stepIndex) => `<div class="step-row" draggable="true" data-drag-step="${stepIndex}" data-drag-chapter="${chapterIndex}"><span class="step-number">${stepIndex + 1}</span><div><strong>${escapeHtml(stepLabel(step))}</strong><small>${escapeHtml(step.caption || 'Sans légende')} · ${step.holdMs} ms</small></div><div class="row-actions"><button class="ghost mini" type="button" data-move-step="up" data-chapter="${chapterIndex}" data-step="${stepIndex}" ${stepIndex === 0 ? 'disabled' : ''}>↑</button><button class="ghost mini" type="button" data-move-step="down" data-chapter="${chapterIndex}" data-step="${stepIndex}" ${stepIndex === chapter.steps.length - 1 ? 'disabled' : ''}>↓</button><button class="ghost mini" type="button" data-edit-step data-chapter="${chapterIndex}" data-step="${stepIndex}">Modifier</button><button class="danger mini" type="button" data-remove-step data-chapter="${chapterIndex}" data-step="${stepIndex}">×</button></div></div>`).join('')}</div></div>
       <button class="icon small chapter-remove" type="button" data-remove-chapter="${chapterIndex}" aria-label="Supprimer le chapitre" ${journey.chapters.length === 1 ? 'disabled' : ''}>×</button>
     </section>`).join('')}</div><p class="form-error" role="alert" hidden></p>
   </form>`;
@@ -281,6 +326,8 @@ function renderProject(project) {
   }
   let body = renderRuns(project);
   if (state.projectSection === 'scenarios') body = renderScenarioLibrary(project);
+  if (state.projectSection === 'media') body = renderMediaLibrary(project);
+  if (state.projectSection === 'recorder') body = renderRecorder(project);
   if (state.projectSection === 'config') body = renderConfigEditor(project);
   if (state.projectSection === 'editor') body = renderJourneyEditor(project);
   $('#content').innerHTML = projectHeader(project, body);
@@ -346,10 +393,11 @@ async function refresh(quiet = false) {
   state.refreshing = true;
   setSync(true);
   try {
-    const [projects, jobs] = await Promise.all([api('/api/projects'), api('/api/jobs')]);
-    const signature = JSON.stringify([projects.projects, jobs.jobs]);
+    const [projects, jobs, recordings] = await Promise.all([api('/api/projects'), api('/api/jobs'), api('/api/recordings')]);
+    const signature = JSON.stringify([projects.projects, jobs.jobs, recordings.recordings]);
     state.projects = projects.projects.filter(Boolean);
     state.jobs = jobs.jobs;
+    state.recordings = recordings.recordings;
     if (signature !== state.signature) {
       state.signature = signature;
       if (!state.dirty) render();
@@ -405,10 +453,15 @@ async function openProjectSection(section) {
   state.projectSection = section;
   state.dirty = false;
   localStorage.setItem('demo-studio-project-section', section === 'editor' ? 'scenarios' : section);
-  if (section === 'config') {
+  if (section === 'config' || section === 'recorder') {
     state.configDoc = null;
     render();
     try { state.configDoc = await api(`/api/projects/${state.selected}/config`); } catch (error) { notify(error.message, true); }
+  }
+  if (section === 'media') {
+    state.assets = [];
+    render();
+    try { state.assets = (await api(`/api/projects/${state.selected}/assets`)).assets; } catch (error) { notify(error.message, true); }
   }
   render();
 }
@@ -599,6 +652,39 @@ document.addEventListener('click', async (event) => {
     finally { button.disabled = false; button.textContent = 'Choisir'; }
     return;
   }
+  if (button.dataset.mediaImport) {
+    try {
+      button.disabled = true;
+      const kind = button.dataset.mediaImport === 'music' ? 'music' : 'presenter';
+      const result = await api(`/api/projects/${state.selected}/assets/import`, {method: 'POST', body: JSON.stringify({kind})});
+      if (!result.cancelled) {
+        state.assets = (await api(`/api/projects/${state.selected}/assets`)).assets;
+        notify(kind === 'music' ? 'Musique ajoutée à la médiathèque.' : 'Image ajoutée à la galerie des avatars.');
+        render();
+      }
+    } catch (error) { notify(error.message, true); }
+    finally { button.disabled = false; }
+    return;
+  }
+  if (button.dataset.recorderToggle) {
+    const recording = activeRecording(state.selected);
+    if (!recording) return;
+    try {
+      button.disabled = true;
+      await api(`/api/recordings/${recording.id}`, {method: 'PATCH', body: JSON.stringify({action: button.dataset.recorderToggle})});
+      await refresh();
+    } catch (error) { notify(error.message, true); }
+    finally { button.disabled = false; }
+    return;
+  }
+  if (button.hasAttribute('data-recorder-cancel')) {
+    const recording = activeRecording(state.selected);
+    if (!recording) return;
+    return confirmAction('Annuler cet enregistrement ?', 'Les actions de cette session seront abandonnées et aucun YAML ne sera créé.', 'Annuler la session', async () => {
+      await api(`/api/recordings/${recording.id}`, {method: 'DELETE'});
+      await refresh();
+    });
+  }
   if (button.dataset.projectTab) {
     const change = () => openProjectSection(button.dataset.projectTab);
     if (state.dirty) return confirmAction('Abandonner les modifications ?', 'Les changements non enregistrés de ce formulaire seront perdus.', 'Abandonner', change);
@@ -752,6 +838,57 @@ document.addEventListener('change', (event) => {
   }
 });
 
+document.addEventListener('dragstart', (event) => {
+  const row = event.target.closest?.('[data-drag-step]');
+  if (!row || !state.journeyDoc) return;
+  syncJourneyFromForm($('#journey-editor'));
+  draggedStep = {
+    step: Number(row.dataset.dragStep),
+    setup: row.hasAttribute('data-drag-setup'),
+    chapter: row.dataset.dragChapter === undefined ? undefined : Number(row.dataset.dragChapter),
+  };
+  row.classList.add('drag-source');
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('text/plain', String(draggedStep.step));
+});
+
+document.addEventListener('dragover', (event) => {
+  const row = event.target.closest?.('[data-drag-step]');
+  if (!row || !draggedStep) return;
+  const sameGroup = draggedStep.setup === row.hasAttribute('data-drag-setup')
+    && draggedStep.chapter === (row.dataset.dragChapter === undefined ? undefined : Number(row.dataset.dragChapter));
+  if (!sameGroup) return;
+  event.preventDefault();
+  row.classList.add('drag-target');
+});
+
+document.addEventListener('dragleave', (event) => {
+  event.target.closest?.('[data-drag-step]')?.classList.remove('drag-target');
+});
+
+document.addEventListener('drop', (event) => {
+  const row = event.target.closest?.('[data-drag-step]');
+  if (!row || !draggedStep) return;
+  const target = Number(row.dataset.dragStep);
+  const sameGroup = draggedStep.setup === row.hasAttribute('data-drag-setup')
+    && draggedStep.chapter === (row.dataset.dragChapter === undefined ? undefined : Number(row.dataset.dragChapter));
+  if (!sameGroup) return;
+  event.preventDefault();
+  const steps = draggedStep.setup
+    ? state.journeyDoc.journey.setup
+    : state.journeyDoc.journey.chapters[draggedStep.chapter].steps;
+  const [moved] = steps.splice(draggedStep.step, 1);
+  steps.splice(target, 0, moved);
+  draggedStep = null;
+  state.dirty = true;
+  render();
+});
+
+document.addEventListener('dragend', () => {
+  draggedStep = null;
+  $$('.drag-source, .drag-target').forEach((row) => row.classList.remove('drag-source', 'drag-target'));
+});
+
 document.addEventListener('input', (event) => {
   if (event.target.closest('#config-editor, #journey-editor')) {
     state.dirty = true;
@@ -760,10 +897,55 @@ document.addEventListener('input', (event) => {
   if (event.target.closest('#journey-form') && event.target.name === 'title' && !event.target.form.elements.sourceId.value) {
     event.target.form.elements.id.value = slugify(event.target.value);
   }
+  if (event.target.closest('#recorder-finish-form') && event.target.name === 'title') {
+    event.target.form.elements.id.value = slugify(event.target.value);
+  }
 });
 
 document.addEventListener('submit', async (event) => {
   const form = event.target;
+  if (form.id === 'recorder-start-form') {
+    event.preventDefault();
+    if (!validateForm(form)) return;
+    setFormBusy(form, true, 'Ouverture…');
+    try {
+      await api(`/api/projects/${state.selected}/recordings`, {method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(form)))});
+      notify('Enregistrement démarré dans la fenêtre du produit.');
+      await refresh();
+    } catch (error) { formError(form, error.message); }
+    finally { setFormBusy(form, false, ''); }
+    return;
+  }
+  if (form.id === 'recorder-chapter-form') {
+    event.preventDefault();
+    if (!validateForm(form)) return;
+    const recording = activeRecording(state.selected);
+    if (!recording) return;
+    setFormBusy(form, true, 'Ajout…');
+    try {
+      await api(`/api/recordings/${recording.id}`, {method: 'PATCH', body: JSON.stringify({action: 'chapter', ...Object.fromEntries(new FormData(form))})});
+      form.reset();
+      notify('Nouveau chapitre actif.');
+      await refresh();
+    } catch (error) { formError(form, error.message); }
+    finally { setFormBusy(form, false, ''); }
+    return;
+  }
+  if (form.id === 'recorder-finish-form') {
+    event.preventDefault();
+    if (!validateForm(form)) return;
+    const recording = activeRecording(state.selected);
+    if (!recording) return;
+    setFormBusy(form, true, 'Génération…');
+    try {
+      const result = await api(`/api/recordings/${recording.id}/finish`, {method: 'POST', body: JSON.stringify({...Object.fromEntries(new FormData(form)), language: state.configDoc.config.project.language})});
+      notify('Scénario YAML généré en brouillon. Relisez-le avant de le rendre prêt.');
+      await refresh();
+      await openJourneyEditor(result.journey.id);
+    } catch (error) { formError(form, error.message); }
+    finally { setFormBusy(form, false, ''); }
+    return;
+  }
   if (form.id !== 'config-editor' && form.id !== 'journey-editor') return;
   event.preventDefault();
   const makingReady = form.id === 'journey-editor' && event.submitter?.hasAttribute('data-save-ready');

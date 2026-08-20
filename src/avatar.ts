@@ -1,10 +1,11 @@
 import {mkdir, readFile, stat, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {avatarFingerprint} from './fingerprint.js';
 import type {NarrationManifest} from './narration.js';
 import type {ProjectContext} from './project.js';
 import {runProcess} from './process.js';
 import type {Journey} from './schema.js';
-import {completePhase, failPhase, hasCompleted, readRunState, startPhase} from './state.js';
+import {completePhase, failPhase, hasReusablePhase, readRunState, startPhase} from './state.js';
 
 export type AvatarProvider = 'none' | 'rhubarb';
 const mouthShapes = new Set(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'X']);
@@ -22,8 +23,8 @@ export function normalizeRhubarbCues(input: unknown) {
   });
 }
 
-async function reusableAvatar(project: ProjectContext, journey: Journey, provider: AvatarProvider) {
-  if (!hasCompleted(await readRunState(project, journey.id), 'avatar')) return undefined;
+async function reusableAvatar(project: ProjectContext, journey: Journey, provider: AvatarProvider, fingerprint: string) {
+  if (!hasReusablePhase(await readRunState(project, journey.id), 'avatar', fingerprint)) return undefined;
   try {
     const manifest = JSON.parse(await readFile(join(project.runsDir, journey.id, 'narration.json'), 'utf8')) as NarrationManifest;
     return manifest.avatarProvider === provider ? manifest : undefined;
@@ -35,11 +36,12 @@ async function reusableAvatar(project: ProjectContext, journey: Journey, provide
 export async function createAvatar(project: ProjectContext, journey: Journey, rawProvider: string = project.config.pipeline.avatar.provider, options: {resume?: boolean} = {}) {
   if (!['none', 'rhubarb'].includes(rawProvider)) throw new Error(`Unknown avatar provider: ${rawProvider}`);
   const provider = rawProvider as AvatarProvider;
+  const fingerprint = avatarFingerprint(project, journey, provider);
   if (options.resume) {
-    const reusable = await reusableAvatar(project, journey, provider);
+    const reusable = await reusableAvatar(project, journey, provider, fingerprint);
     if (reusable) return reusable;
   }
-  await startPhase(project, journey.id, 'avatar');
+  await startPhase(project, journey.id, 'avatar', fingerprint);
   try {
     const narrationPath = join(project.runsDir, journey.id, 'narration.json');
     const narration = JSON.parse(await readFile(narrationPath, 'utf8')) as NarrationManifest;
@@ -66,7 +68,7 @@ export async function createAvatar(project: ProjectContext, journey: Journey, ra
     }
     narration.avatarProvider = provider;
     await writeFile(narrationPath, `${JSON.stringify(narration, null, 2)}\n`);
-    await completePhase(project, journey.id, 'avatar');
+    await completePhase(project, journey.id, 'avatar', fingerprint);
     return narration;
   } catch (error) {
     await failPhase(project, journey.id, 'avatar', error);

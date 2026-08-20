@@ -2,11 +2,12 @@ import {spawnSync} from 'node:child_process';
 import {mkdir, readFile, rename, rm, stat, writeFile} from 'node:fs/promises';
 import {dirname, join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {narrationFingerprint} from './fingerprint.js';
 import type {ProjectContext} from './project.js';
 import {requiredEnv} from './project.js';
 import {runProcess} from './process.js';
 import type {CaptureManifest, Journey} from './schema.js';
-import {completePhase, failPhase, hasCompleted, readRunState, startPhase} from './state.js';
+import {completePhase, failPhase, hasReusablePhase, readRunState, startPhase} from './state.js';
 
 export type NarrationProvider = 'none' | 'chatterbox' | 'openvoice';
 export type MouthCue = {startMs: number; endMs: number; value: string};
@@ -81,8 +82,8 @@ async function generateLocalSpeech(project: ProjectContext, provider: Exclude<Na
   }
 }
 
-async function reusableNarration(project: ProjectContext, journey: Journey, provider: NarrationProvider) {
-  if (!hasCompleted(await readRunState(project, journey.id), 'narration')) return undefined;
+async function reusableNarration(project: ProjectContext, journey: Journey, provider: NarrationProvider, fingerprint: string) {
+  if (!hasReusablePhase(await readRunState(project, journey.id), 'narration', fingerprint)) return undefined;
   try {
     const manifest = JSON.parse(await readFile(join(project.runsDir, journey.id, 'narration.json'), 'utf8')) as NarrationManifest;
     if (manifest.provider !== provider) return undefined;
@@ -98,11 +99,12 @@ async function reusableNarration(project: ProjectContext, journey: Journey, prov
 export async function createNarration(project: ProjectContext, journey: Journey, rawProvider: string = project.config.pipeline.narration.provider, options: {resume?: boolean} = {}) {
   if (!['none', 'chatterbox', 'openvoice'].includes(rawProvider)) throw new Error(`Unknown narration provider: ${rawProvider}`);
   const provider = rawProvider as NarrationProvider;
+  const fingerprint = narrationFingerprint(project, journey, provider);
   if (options.resume) {
-    const reusable = await reusableNarration(project, journey, provider);
+    const reusable = await reusableNarration(project, journey, provider, fingerprint);
     if (reusable) return reusable;
   }
-  await startPhase(project, journey.id, 'narration');
+  await startPhase(project, journey.id, 'narration', fingerprint);
   try {
     const runDir = join(project.runsDir, journey.id);
     const timeline = JSON.parse(await readFile(join(runDir, 'timeline.json'), 'utf8')) as CaptureManifest;
@@ -138,7 +140,7 @@ export async function createNarration(project: ProjectContext, journey: Journey,
     await writeFile(join(runDir, 'narration.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     const subtitles = segments.map((segment, index) => `${index + 1}\n${srtTime(segment.startMs)} --> ${srtTime(segment.endMs)}\n${segment.text}\n`).join('\n');
     await writeFile(join(runDir, `${journey.language}.srt`), subtitles);
-    await completePhase(project, journey.id, 'narration');
+    await completePhase(project, journey.id, 'narration', fingerprint);
     return manifest;
   } catch (error) {
     await failPhase(project, journey.id, 'narration', error);

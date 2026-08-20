@@ -11,6 +11,7 @@ import {
   describeRunState,
   failPhase,
   hasCompleted,
+  hasReusablePhase,
   readRunState,
   resetRun,
   startPhase,
@@ -33,10 +34,12 @@ test('run state persists phase completion and failures', async () => {
   assert.equal(state?.status, 'running');
   assert.equal(state?.processId, process.pid);
 
-  await completePhase(project, 'overview', 'capture');
+  await completePhase(project, 'overview', 'capture', 'capture-v1');
   state = await readRunState(project, 'overview');
   assert.equal(state?.status, 'completed');
   assert.equal(hasCompleted(state, 'capture'), true);
+  assert.equal(hasReusablePhase(state, 'capture', 'capture-v1'), true);
+  assert.equal(hasReusablePhase(state, 'capture', 'capture-v2'), false);
 
   await startPhase(project, 'overview', 'narration');
   await failPhase(project, 'overview', 'narration', new Error('provider unavailable'));

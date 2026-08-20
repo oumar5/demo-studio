@@ -6,8 +6,9 @@ import type {ProjectContext} from './project.js';
 import {renderJourney} from './render.js';
 import {cancelPhase, readRunState, type RunPhase} from './state.js';
 import type {Journey} from './schema.js';
+import {parseExecutionTask, type ExecutionTask, type JobTarget} from './tasks.js';
 
-export type JobTarget = 'all' | RunPhase;
+export type {JobTarget} from './tasks.js';
 export type JobStatus = 'queued' | 'running' | 'cancelled' | 'completed' | 'failed';
 
 export type StudioJob = {
@@ -32,21 +33,26 @@ export type StudioJob = {
   totalSteps?: number;
 };
 
-type JobInput = {
-  projectId: string;
+export type TaskExecutionContext = {
   project: ProjectContext;
   journey: Journey;
-  target?: JobTarget;
-  resume?: boolean;
-  headed?: boolean;
 };
 
-type QueuedJob = {job: StudioJob; input: JobInput; controller: AbortController};
+export type TaskResolver = (task: ExecutionTask) => Promise<TaskExecutionContext>;
+
+type QueuedJob = {
+  job: StudioJob;
+  task: ExecutionTask;
+  context?: TaskExecutionContext;
+  controller: AbortController;
+};
 
 export class JobManager {
   private readonly jobs = new Map<string, StudioJob>();
   private readonly queue: QueuedJob[] = [];
   private current?: QueuedJob;
+
+  constructor(private readonly resolveTask: TaskResolver) {}
 
   list() {
     return [...this.jobs.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -56,20 +62,21 @@ export class JobManager {
     return this.jobs.get(id);
   }
 
-  enqueue(input: JobInput) {
+  enqueue(value: unknown) {
+    const task = parseExecutionTask(value);
     const duplicate = this.list().find((job) => (
-      job.projectId === input.projectId
-      && job.journeyId === input.journey.id
+      job.projectId === task.projectId
+      && job.journeyId === task.journeyId
       && (job.status === 'queued' || job.status === 'running')
     ));
-    if (duplicate) throw new Error(`Journey ${input.journey.id} already has an active execution.`);
+    if (duplicate) throw new Error(`Journey ${task.journeyId} already has an active execution.`);
     const job: StudioJob = {
       id: randomUUID(),
-      projectId: input.projectId,
-      journeyId: input.journey.id,
-      target: input.target ?? 'all',
-      resume: input.resume ?? true,
-      headed: input.headed ?? false,
+      projectId: task.projectId,
+      journeyId: task.journeyId,
+      target: task.target,
+      resume: task.resume,
+      headed: task.headed,
       status: 'queued',
       progress: 0,
       message: 'Waiting in queue',
@@ -77,7 +84,7 @@ export class JobManager {
       createdAt: new Date().toISOString(),
     };
     this.jobs.set(job.id, job);
-    this.queue.push({job, input, controller: new AbortController()});
+    this.queue.push({job, task, controller: new AbortController()});
     void this.drain();
     return job;
   }
@@ -104,14 +111,16 @@ export class JobManager {
   }
 
   private async phase(item: QueuedJob, phase: RunPhase, index: number, total: number) {
-    const {job, input, controller} = item;
+    const {job, controller} = item;
+    const input = item.context;
+    if (!input) throw new Error('Task context was not resolved.');
     controller.signal.throwIfAborted();
     job.phase = phase;
     job.progress = Math.round(index / total * 100);
     this.log(job, `${phase} started`);
     if (phase === 'capture') {
-      await captureJourney(input.project, input.journey, input.headed, {
-        resume: input.resume,
+      await captureJourney(input.project, input.journey, item.task.headed, {
+        resume: item.task.resume,
         signal: controller.signal,
         onProgress: (capture) => {
           job.chapterIndex = capture.chapterIndex;
@@ -125,12 +134,12 @@ export class JobManager {
         },
       });
     } else if (phase === 'narration') {
-      await createNarration(input.project, input.journey, input.project.config.pipeline.narration.provider, {resume: input.resume});
+      await createNarration(input.project, input.journey, input.project.config.pipeline.narration.provider, {resume: item.task.resume});
     } else if (phase === 'avatar') {
-      await createAvatar(input.project, input.journey, input.project.config.pipeline.avatar.provider, {resume: input.resume});
+      await createAvatar(input.project, input.journey, input.project.config.pipeline.avatar.provider, {resume: item.task.resume});
     } else {
       await renderJourney(input.project, input.journey.id, {
-        resume: input.resume,
+        resume: item.task.resume,
         signal: controller.signal,
         onLog: (line) => {
           this.log(job, line);
@@ -148,13 +157,15 @@ export class JobManager {
   }
 
   private async run(item: QueuedJob) {
-    const {job, input, controller} = item;
+    const {job, controller} = item;
     job.status = 'running';
     job.startedAt = new Date().toISOString();
     const phases: RunPhase[] = job.target === 'all'
       ? ['capture', 'narration', 'avatar', 'render']
       : [job.target];
     try {
+      item.context = await this.resolveTask(item.task);
+      controller.signal.throwIfAborted();
       for (let index = 0; index < phases.length; index += 1) {
         await this.phase(item, phases[index]!, index, phases.length);
       }
@@ -165,8 +176,10 @@ export class JobManager {
       if (controller.signal.aborted) {
         job.status = 'cancelled';
         this.log(job, 'Execution stopped');
-        const state = await readRunState(input.project, input.journey.id);
-        await cancelPhase(input.project, input.journey.id, state?.phase ?? job.phase ?? 'capture');
+        if (item.context) {
+          const state = await readRunState(item.context.project, item.context.journey.id);
+          await cancelPhase(item.context.project, item.context.journey.id, state?.phase ?? job.phase ?? 'capture');
+        }
       } else {
         job.status = 'failed';
         job.error = error instanceof Error ? error.message : String(error);

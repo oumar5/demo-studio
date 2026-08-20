@@ -1,0 +1,24 @@
+version: 1
+project:
+  name: Démonstration Demo Studio
+  language: fr
+  fps: 30
+surfaces:
+  website:
+    baseUrl: http://127.0.0.1:4173
+paths:
+  journeys: journeys
+  public: public
+  runs: public/runs
+  output: output
+pipeline:
+  narration:
+    provider: chatterbox
+  avatar:
+    provider: rhubarb
+theme:
+  background: "#102a43"
+  accent: "#2f80ed"
+  text: "#ffffff"
+  overlay: rgba(8, 25, 40, 0.88)
+  logoText: Demo Studio

@@ -3,12 +3,15 @@ import {stat} from 'node:fs/promises';
 import {createServer, type IncomingMessage, type ServerResponse} from 'node:http';
 import {dirname, extname, isAbsolute, join, normalize, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {JobManager, type JobTarget} from './jobs.js';
-import {importProjectAsset} from './assets.js';
+import type {JobTarget} from './tasks.js';
+import {createProjectJobManager} from './engine.js';
+import {outdatedPhases} from './fingerprint.js';
+import {importProjectAsset, listProjectAssets, resolveProjectAsset} from './assets.js';
 import {chooseDirectory, chooseFile} from './directory-picker.js';
 import {loadJourneys} from './journeys.js';
 import {initProject, loadProject} from './project.js';
 import {ProjectRegistry} from './registry.js';
+import {RecorderManager} from './recorder.js';
 import {effectiveRunStatus, readRunState, resetRun} from './state.js';
 import {systemSnapshot, SystemTaskManager, type SystemTask} from './system.js';
 import {
@@ -26,9 +29,17 @@ const mimeTypes: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.aac': 'audio/aac',
+  '.jpeg': 'image/jpeg',
+  '.jpg': 'image/jpeg',
+  '.m4a': 'audio/mp4',
   '.mp4': 'video/mp4',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.wav': 'audio/wav',
+  '.webp': 'image/webp',
 };
 
 function packageRoot() {
@@ -65,6 +76,8 @@ async function projectSummary(entry: Awaited<ReturnType<ProjectRegistry['get']>>
       surfaces: Object.keys(project.config.surfaces).length,
       journeys: await Promise.all(journeys.map(async (journey) => {
         const run = await readRunState(project, journey.id);
+        const output = existsSync(join(project.outputDir, `${journey.id}-${journey.language}.mp4`));
+        const outdated = outdatedPhases(project, journey, run, output);
         return {
           id: journey.id,
           title: journey.title,
@@ -78,8 +91,12 @@ async function projectSummary(entry: Awaited<ReturnType<ProjectRegistry['get']>>
             title: chapter.title,
             steps: chapter.steps.length,
           })),
-          run: run ? {...run, status: effectiveRunStatus(run)} : undefined,
-          output: existsSync(join(project.outputDir, `${journey.id}-${journey.language}.mp4`)),
+          run: run ? {
+            ...run,
+            status: outdated.length ? 'outdated' : effectiveRunStatus(run),
+            outdatedPhases: outdated,
+          } : undefined,
+          output,
         };
       })),
     };
@@ -114,7 +131,8 @@ export async function startStudio(options: StudioOptions = {}) {
   const host = options.host ?? '127.0.0.1';
   const port = options.port ?? 4173;
   const registry = new ProjectRegistry(options.registryPath);
-  const jobs = new JobManager();
+  const jobs = createProjectJobManager(registry);
+  const recorders = new RecorderManager();
   const systemTasks = new SystemTaskManager();
 
   const server = createServer(async (request, response) => {
@@ -125,6 +143,10 @@ export async function startStudio(options: StudioOptions = {}) {
       if (request.method === 'GET' && pathname === '/api/projects') {
         const entries = (await registry.read()).projects;
         json(response, 200, {projects: await Promise.all(entries.map(projectSummary))});
+        return;
+      }
+      if (request.method === 'GET' && pathname === '/api/recordings') {
+        json(response, 200, {recordings: recorders.list()});
         return;
       }
       if (request.method === 'POST' && pathname === '/api/system/select-directory') {
@@ -145,6 +167,34 @@ export async function startStudio(options: StudioOptions = {}) {
         const source = await chooseFile(kind === 'music' ? 'Choisir une musique de fond' : 'Choisir une image de présentateur');
         if (!source) return json(response, 200, {cancelled: true});
         json(response, 201, {asset: await importProjectAsset(project, source, kind === 'music' ? 'music' : 'presenter')});
+        return;
+      }
+      const assetsMatch = pathname.match(/^\/api\/projects\/([a-f0-9]{16})\/assets$/);
+      if (request.method === 'GET' && assetsMatch) {
+        const entry = await registry.get(assetsMatch[1]!);
+        if (!entry) return json(response, 404, {error: 'Unknown project'});
+        const project = await loadProject(entry.path);
+        json(response, 200, {assets: await listProjectAssets(project)});
+        return;
+      }
+      const assetFileMatch = pathname.match(/^\/api\/projects\/([a-f0-9]{16})\/assets\/file$/);
+      if (request.method === 'GET' && assetFileMatch) {
+        const entry = await registry.get(assetFileMatch[1]!);
+        if (!entry) return json(response, 404, {error: 'Unknown project'});
+        const project = await loadProject(entry.path);
+        const path = url.searchParams.get('path');
+        if (!path) throw new Error('Un chemin de média est requis.');
+        const target = resolveProjectAsset(project, path);
+        if (!existsSync(target) || !(await stat(target)).isFile()) {
+          return json(response, 404, {error: 'Média introuvable'});
+        }
+        const file = await stat(target);
+        response.writeHead(200, {
+          'content-type': mimeTypes[extname(target).toLowerCase()] ?? 'application/octet-stream',
+          'content-length': String(file.size),
+          'cache-control': 'no-store',
+        });
+        createReadStream(target).pipe(response);
         return;
       }
       if (request.method === 'GET' && pathname === '/api/system') {
@@ -193,6 +243,62 @@ export async function startStudio(options: StudioOptions = {}) {
       const projectMatch = pathname.match(/^\/api\/projects\/([a-f0-9]{16})$/);
       if (request.method === 'DELETE' && projectMatch) {
         json(response, 200, {removed: await registry.remove(projectMatch[1]!)});
+        return;
+      }
+      const recordingCollectionMatch = pathname.match(/^\/api\/projects\/([a-f0-9]{16})\/recordings$/);
+      if (request.method === 'POST' && recordingCollectionMatch) {
+        const entry = await registry.get(recordingCollectionMatch[1]!);
+        if (!entry) return json(response, 404, {error: 'Unknown project'});
+        const project = await loadProject(entry.path);
+        const input = await body(request);
+        const surface = typeof input.surface === 'string' ? input.surface : Object.keys(project.config.surfaces)[0]!;
+        const recording = await recorders.start({
+          projectId: entry.id,
+          project,
+          surface,
+          chapterTitle: typeof input.chapterTitle === 'string' ? input.chapterTitle : undefined,
+          narration: typeof input.narration === 'string' ? input.narration : undefined,
+        });
+        json(response, 201, {recording});
+        return;
+      }
+      const recordingMatch = pathname.match(/^\/api\/recordings\/([a-f0-9-]+)$/);
+      if (request.method === 'PATCH' && recordingMatch) {
+        const input = await body(request);
+        const action = String(input.action ?? '');
+        const recording = action === 'pause'
+          ? recorders.pause(recordingMatch[1]!, true)
+          : action === 'resume'
+            ? recorders.pause(recordingMatch[1]!, false)
+            : action === 'chapter'
+              ? recorders.addChapter(recordingMatch[1]!, String(input.title ?? ''), String(input.narration ?? ''))
+              : undefined;
+        if (!recording) throw new Error('Action d’enregistrement inconnue.');
+        json(response, 200, {recording});
+        return;
+      }
+      if (request.method === 'DELETE' && recordingMatch) {
+        await recorders.stop(recordingMatch[1]!, true);
+        json(response, 200, {stopped: true});
+        return;
+      }
+      const recordingFinishMatch = pathname.match(/^\/api\/recordings\/([a-f0-9-]+)\/finish$/);
+      if (request.method === 'POST' && recordingFinishMatch) {
+        const session = recorders.get(recordingFinishMatch[1]!);
+        if (!session) return json(response, 404, {error: 'Unknown recording'});
+        const entry = await registry.get(session.projectId);
+        if (!entry) return json(response, 404, {error: 'Unknown project'});
+        const project = await loadProject(entry.path);
+        const input = await body(request);
+        const journey = recorders.journey(recordingFinishMatch[1]!, {
+          id: String(input.id ?? ''),
+          title: String(input.title ?? ''),
+          audience: typeof input.audience === 'string' ? input.audience : undefined,
+          language: typeof input.language === 'string' ? input.language : project.config.project.language,
+        });
+        const created = await createJourneyDocument(project, journey);
+        await recorders.stop(recordingFinishMatch[1]!);
+        json(response, 201, created);
         return;
       }
       if (request.method === 'GET' && projectMatch) {
@@ -270,9 +376,10 @@ export async function startStudio(options: StudioOptions = {}) {
           ? input.target as JobTarget
           : 'all';
         const job = jobs.enqueue({
+          version: 1,
+          action: 'run_journey',
           projectId: entry.id,
-          project,
-          journey,
+          journeyId: journey.id,
           target,
           resume: input.resume !== false,
           headed: input.headed === true,

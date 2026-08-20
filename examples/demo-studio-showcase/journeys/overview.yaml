@@ -1,0 +1,141 @@
+version: 1
+id: overview
+title: Découvrir Demo Studio
+description: Vue d’ensemble des espaces utilisés pour préparer, enregistrer et produire une démonstration vidéo.
+kind: overview
+status: ready
+language: fr
+audience: Équipes produit et communication
+presenter:
+  name: Conseiller Demo Studio
+  initials: DS
+  asset: presenters/conseiller-demo-studio.png
+  mouthAssets:
+    small: presenters/conseiller-demo-studio-mouth-small.png
+    round: presenters/conseiller-demo-studio-mouth-round.png
+    wide: presenters/conseiller-demo-studio-mouth-wide.png
+  placement: bottom-left
+  visibility: narration
+soundtrack:
+  asset: music/summer-motivational-corporate.mp3
+  gainDb: -27
+  duckingDb: -10
+  fadeInMs: 1600
+  fadeOutMs: 2400
+  loop: true
+  license: Summer Motivational Corporate - 30 sec edit, Abydos_Music — Pixabay Content License.
+viewport:
+  width: 1920
+  height: 1080
+setup: []
+chapters:
+  - id: projets
+    title: Centraliser les démonstrations
+    narration: L’accueil centralise les projets, leurs scénarios et l’état réel des vidéos produites.
+    steps:
+      - action: navigate
+        surface: website
+        path: /
+        caption: Tous les projets
+        holdMs: 3500
+      - action: click
+        selector:
+          role: button
+          name: Démonstration Demo Studio
+          exact: true
+        caption: Choisir le projet
+        focus: true
+        holdMs: 2200
+      - action: waitFor
+        selector:
+          role: heading
+          name: Démonstration Demo Studio
+          exact: true
+        caption: État de production
+        focus: false
+        holdMs: 3500
+        timeoutMs: 15000
+  - id: scenarios
+    title: Construire des parcours lisibles
+    narration: L’éditeur transforme chaque YAML en chapitres et étapes que l’équipe peut relire simplement.
+    steps:
+      - action: click
+        selector:
+          role: button
+          name: Scénarios
+          exact: true
+        caption: Scénarios structurés
+        focus: true
+        holdMs: 2800
+      - action: waitFor
+        selector:
+          role: heading
+          name: Structure des scénarios
+          exact: true
+        caption: Un parcours par vidéo
+        focus: false
+        holdMs: 3800
+        timeoutMs: 15000
+  - id: medias
+    title: Contrôler les médias
+    narration: La médiathèque permet de vérifier les musiques, les narrations et les images du présentateur.
+    steps:
+      - action: click
+        selector:
+          role: button
+          name: Médias
+          exact: true
+        caption: Musiques et avatars
+        focus: true
+        holdMs: 2800
+      - action: waitFor
+        selector:
+          role: heading
+          name: Médiathèque
+          exact: true
+        caption: Médias vérifiables
+        focus: false
+        holdMs: 3800
+        timeoutMs: 15000
+  - id: enregistrement
+    title: Enregistrer un parcours guidé
+    narration: Un parcours manuel peut devenir un brouillon YAML, puis être corrigé avant la capture finale.
+    steps:
+      - action: click
+        selector:
+          role: button
+          name: Enregistrer
+          exact: true
+        caption: Parcours guidé
+        focus: true
+        holdMs: 2800
+      - action: waitFor
+        selector:
+          role: heading
+          name: Transformez vos clics en scénario
+          exact: true
+        caption: Des clics au YAML
+        focus: false
+        holdMs: 4000
+        timeoutMs: 15000
+  - id: configuration
+    title: Adapter chaque projet
+    narration: Les surfaces, les moteurs audio et l’identité visuelle restent configurables projet par projet.
+    steps:
+      - action: click
+        selector:
+          role: button
+          name: Configuration
+          exact: true
+        caption: Configuration visuelle
+        focus: true
+        holdMs: 2800
+      - action: waitFor
+        selector:
+          role: heading
+          name: Paramètres généraux
+          exact: true
+        caption: Une source YAML claire
+        focus: false
+        holdMs: 4200
+        timeoutMs: 15000

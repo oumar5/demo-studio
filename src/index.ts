@@ -8,6 +8,9 @@ export {findConfig, initProject, loadProject} from './project.js';
 export {renderJourney} from './render.js';
 export {ProjectRegistry} from './registry.js';
 export {startStudio} from './studio.js';
+export {startAgent} from './agent.js';
+export {createProjectJobManager, projectTaskResolver} from './engine.js';
+export {executionTaskSchema, jobTargetSchema, parseExecutionTask} from './tasks.js';
 export {createDemoStudioMcp, startMcp} from './mcp.js';
 export {importProjectAsset} from './assets.js';
 export {chooseDirectory} from './directory-picker.js';
@@ -17,3 +20,6 @@ export {journeySchema, projectConfigSchema, selectorSchema, stepSchema} from './
 export type {InitProjectOptions, ProjectContext} from './project.js';
 export type {CaptureManifest, Journey, JourneyStep, ProjectConfig, TimelineEvent} from './schema.js';
 export type {RunPhase, RunState, RunStatus} from './state.js';
+export type {AgentOptions} from './agent.js';
+export type {ExecutionTask, JobTarget} from './tasks.js';
+export type {StudioJob, JobStatus, TaskResolver, TaskExecutionContext} from './jobs.js';

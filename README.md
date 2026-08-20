@@ -84,6 +84,9 @@ Depuis l’interface, il est possible de :
 - lire la vidéo finale et réinitialiser les artefacts d’un scénario.
 - configurer visuellement les surfaces, le thème et les chemins d’un projet ;
 - créer, dupliquer et modifier les scénarios sans éditer directement le YAML ;
+- réordonner les étapes par glisser-déposer ;
+- importer, visualiser et écouter les présentateurs, musiques et narrations ;
+- enregistrer un parcours guidé dans le produit puis générer un scénario YAML brouillon ;
 - structurer les personas, présentateurs, musiques, chapitres et étapes ;
 - protéger les modifications par validation, révision et sauvegarde `.bak`.
 
@@ -129,6 +132,21 @@ et ne permet pas de supprimer le dossier d’un projet.
 Voir le [guide de connexion MCP](docs/mcp.md) pour la configuration du client et
 le contrat complet des outils.
 
+## Agent local et mode hybride
+
+Le moteur peut aussi fonctionner comme agent authentifié en conservant les
+projets et les traitements sur la machine locale :
+
+```bash
+demo-studio agent
+```
+
+L’agent reçoit uniquement des tâches structurées (`run_journey`) et réutilise
+la même file, les mêmes checkpoints et le même pipeline que l’interface locale.
+Il n’expose aucun terminal. Consultez le
+[guide du mode hybride](docs/hybrid-agent.md) pour le jeton, l’origine web et le
+contrat HTTP.
+
 Après avoir configuré l’URL et marqué un parcours `ready` :
 
 ```bash
@@ -154,7 +172,11 @@ demo-studio status --journey overview
 demo-studio all --journey overview --resume
 ```
 
-La capture crée un checkpoint après chaque chapitre. Lors d’une reprise, les
+La capture crée un checkpoint après chaque chapitre. Chaque phase mémorise aussi
+une empreinte de ses entrées. Si le scénario, une URL, la voix, l’avatar, la
+musique ou le thème change, l’interface marque uniquement les phases concernées
+comme **À régénérer** au lieu de réutiliser silencieusement d’anciens artefacts.
+Lors d’une reprise, les
 chapitres terminés sont rejoués rapidement afin de reconstruire la session web,
 puis l’enregistrement reprend au début du chapitre incomplet. Une narration déjà
 terminée est réutilisée. Un MP4 terminé est également réutilisé ; un rendu

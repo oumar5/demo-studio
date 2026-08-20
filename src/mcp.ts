@@ -12,7 +12,8 @@ import {
   saveJourneyDocument,
   saveProjectConfig,
 } from './editor.js';
-import {JobManager, type JobTarget} from './jobs.js';
+import type {JobTarget} from './tasks.js';
+import {createProjectJobManager} from './engine.js';
 import {loadJourneys} from './journeys.js';
 import {initProject, loadProject, type ProjectContext} from './project.js';
 import {ProjectRegistry} from './registry.js';
@@ -49,7 +50,7 @@ export type McpOptions = {registryPath?: string};
 
 export function createDemoStudioMcp(options: McpOptions = {}) {
   const registry = new ProjectRegistry(options.registryPath);
-  const jobs = new JobManager();
+  const jobs = createProjectJobManager(registry);
   const server = new McpServer({name: 'demo-studio', version: '0.2.0'});
 
   async function project(projectId: string): Promise<ProjectContext> {
@@ -210,9 +211,9 @@ export function createDemoStudioMcp(options: McpOptions = {}) {
     },
   }, async ({projectId, journeyId, target, resume, headed}) => {
     try {
-      const {context, value} = await journey(projectId, journeyId);
+      const {value} = await journey(projectId, journeyId);
       if (value.status !== 'ready') throw new Error('Le scénario doit être au statut ready avant son exécution.');
-      return result({job: jobs.enqueue({projectId, project: context, journey: value, target: target as JobTarget, resume, headed})});
+      return result({job: jobs.enqueue({version: 1, action: 'run_journey', projectId, journeyId, target: target as JobTarget, resume, headed})});
     } catch (error) { return failure(error); }
   });
 

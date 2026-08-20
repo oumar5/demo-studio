@@ -1,0 +1,150 @@
+version: 1
+id: demarrer-creer-projet
+title: Démarrer et créer un projet
+description: Découvrir Demo Studio, comprendre un espace vidéo puis créer un premier projet depuis l’interface.
+kind: tutorial
+status: ready
+language: fr
+audience: Nouveaux utilisateurs
+presenter:
+  name: Conseiller Demo Studio
+  initials: DS
+  asset: presenters/conseiller-demo-studio.png
+  mouthAssets:
+    small: presenters/conseiller-demo-studio-mouth-small.png
+    round: presenters/conseiller-demo-studio-mouth-round.png
+    wide: presenters/conseiller-demo-studio-mouth-wide.png
+  placement: bottom-left
+  visibility: narration
+soundtrack:
+  asset: music/summer-motivational-corporate.mp3
+  gainDb: -27
+  duckingDb: -10
+  fadeInMs: 1600
+  fadeOutMs: 2400
+  loop: true
+  license: Summer Motivational Corporate - 30 sec edit, Abydos_Music — Pixabay Content License.
+viewport:
+  width: 1920
+  height: 1080
+setup: []
+chapters:
+  - id: accueil
+    title: Découvrir l’espace de travail
+    narration: Demo Studio rassemble les projets vidéo dans un atelier local, lisible et indépendant du produit présenté.
+    steps:
+      - caption: L’atelier vidéo
+        focus: false
+        holdMs: 3500
+        action: navigate
+        surface: website
+        path: /
+      - caption: Le projet actif
+        focus: true
+        holdMs: 3500
+        action: waitFor
+        selector:
+          role: heading
+          name: Démonstration Demo Studio
+          exact: true
+        timeoutMs: 15000
+  - id: organisation
+    title: Comprendre la structure d’un projet
+    narration: Chaque projet sépare les exécutions, les scénarios, les médias, l’enregistrement guidé et sa configuration.
+    steps:
+      - caption: Configuration structurée
+        focus: true
+        holdMs: 3000
+        action: click
+        selector:
+          role: button
+          name: Configuration
+          exact: true
+      - caption: Sans modifier le YAML
+        focus: false
+        holdMs: 3500
+        action: waitFor
+        selector:
+          role: heading
+          name: Paramètres généraux
+          exact: true
+        timeoutMs: 15000
+      - caption: Les scénarios vidéo
+        focus: true
+        holdMs: 3000
+        action: click
+        selector:
+          role: button
+          name: Scénarios
+          exact: true
+      - caption: Un YAML par parcours
+        focus: false
+        holdMs: 3500
+        action: waitFor
+        selector:
+          role: heading
+          name: Structure des scénarios
+          exact: true
+        timeoutMs: 15000
+  - id: creation
+    title: Créer un nouvel espace vidéo
+    narration: Le formulaire crée une structure complète dans un nouveau dossier, sans écraser les fichiers existants.
+    steps:
+      - caption: Nouveau projet
+        focus: true
+        holdMs: 2500
+        action: click
+        selector:
+          role: button
+          name: ＋ Nouveau projet
+          exact: true
+      - caption: Un formulaire guidé
+        focus: false
+        holdMs: 2500
+        action: waitFor
+        selector:
+          role: heading
+          name: Créer un espace vidéo
+          exact: true
+        timeoutMs: 15000
+      - caption: Nommer le projet
+        focus: true
+        holdMs: 1800
+        action: fill
+        selector:
+          exact: true
+          label: Nom du projet
+        value: Projet de démonstration
+      - caption: Choisir le dossier parent
+        focus: true
+        holdMs: 1800
+        action: fill
+        selector:
+          exact: false
+          css: '#project-form [name="parentPath"]'
+        valueFromEnv: DEMO_STUDIO_SHOWCASE_PARENT
+      - caption: Indiquer le produit
+        focus: true
+        holdMs: 2200
+        action: fill
+        selector:
+          exact: true
+          label: URL du produit
+        value: https://example.com
+      - caption: Générer la structure
+        focus: true
+        holdMs: 4000
+        action: click
+        selector:
+          role: button
+          name: Créer le projet
+          exact: true
+      - caption: Le projet est prêt
+        focus: false
+        holdMs: 4500
+        action: waitFor
+        selector:
+          role: heading
+          name: Projet de démonstration
+          exact: true
+        timeoutMs: 15000

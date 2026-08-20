@@ -2,13 +2,14 @@ import {copyFile, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {isAbsolute, join, relative, resolve} from 'node:path';
 import {chromium, type Locator, type Page} from 'playwright';
 import * as OTPAuth from 'otpauth';
+import {captureFingerprint} from './fingerprint.js';
 import type {ProjectContext} from './project.js';
 import {requiredEnv} from './project.js';
 import type {CaptureManifest, Journey, JourneyStep, TimelineEvent} from './schema.js';
 import {
   completePhase,
   failPhase,
-  hasCompleted,
+  hasReusablePhase,
   readRunState,
   runDirectory,
   startPhase,
@@ -104,7 +105,6 @@ async function runStep(
     state: 'visible',
     timeout: step.action === 'waitFor' ? step.timeoutMs : 15_000,
   });
-  await locator.scrollIntoViewIfNeeded();
   await page.waitForTimeout(250);
   const position = await geometry(locator, viewport.width, viewport.height);
 
@@ -187,9 +187,10 @@ export async function captureJourney(
 ) {
   if (journey.status !== 'ready') throw new Error(`Journey ${journey.id} is not marked ready.`);
   const runDir = runDirectory(project, journey.id);
+  const fingerprint = captureFingerprint(project, journey);
   let previousState = options.resume ? await readRunState(project, journey.id) : undefined;
   const timelinePath = join(runDir, 'timeline.json');
-  if (options.resume && hasCompleted(previousState, 'capture')) {
+  if (options.resume && hasReusablePhase(previousState, 'capture', fingerprint)) {
     const manifest = JSON.parse(await readFile(timelinePath, 'utf8')) as CaptureManifest;
     const refreshed: CaptureManifest = {
       ...manifest,
@@ -202,6 +203,10 @@ export async function captureJourney(
     };
     await writeTimeline(runDir, refreshed);
     return refreshed;
+  }
+  if (options.resume && previousState?.phaseFingerprints?.capture !== fingerprint) {
+    await rm(runDir, {recursive: true, force: true});
+    previousState = undefined;
   }
   if (!options.resume) {
     await rm(runDir, {recursive: true, force: true});
@@ -226,7 +231,7 @@ export async function captureJourney(
     0,
   );
   let frameIndex = events.filter((event) => event.type === 'action').length;
-  await startPhase(project, journey.id, 'capture');
+  await startPhase(project, journey.id, 'capture', fingerprint);
 
   const browser = await chromium.launch({headless: !headed});
   const context = await browser.newContext({
@@ -354,6 +359,6 @@ export async function captureJourney(
   }
   const manifest = captureManifest(project, journey, Date.now() - startedAt, events, capturedVideo);
   await writeTimeline(runDir, manifest);
-  await completePhase(project, journey.id, 'capture');
+  await completePhase(project, journey.id, 'capture', fingerprint);
   return manifest;
 }

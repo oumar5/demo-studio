@@ -24,8 +24,17 @@ Un checkpoint de capture est validé après chaque chapitre. Après une
 interruption, Demo Studio rejoue rapidement les chapitres terminés pour
 reconstruire la session web, puis reprend au premier chapitre incomplet.
 
-Une narration et une analyse Rhubarb déjà terminées sont réutilisées lorsque le fournisseur configuré n’a pas changé. Modifier un fournisseur invalide automatiquement ce bloc et tous les blocs suivants. Un rendu Remotion
-interrompu redémarre au début de la phase de rendu.
+Chaque phase conserve une empreinte de ses entrées : scénario, surfaces,
+viewport, voix, avatar, musique et thème selon le bloc. Une ancienne capture
+n’est réutilisée que si son empreinte correspond encore. Une modification
+invalide automatiquement la phase concernée et toutes les phases suivantes.
+
+Une narration terminée vérifie également ses textes, son fournisseur et la
+présence de ses fichiers audio. Un rendu marqué comme terminé mais dont le MP4
+a disparu est affiché **À régénérer** au lieu de **Vidéo prête**.
+
+**Reprendre** réutilise les checkpoints encore valides. **Réinitialiser**
+supprime tous les artefacts du scénario et sa vidéo finale.
 
 ## Commandes équivalentes
 

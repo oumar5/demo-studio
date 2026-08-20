@@ -75,7 +75,10 @@ export async function initProject(target: string, options: InitProjectOptions = 
   await Promise.all([
     mkdir(join(root, 'journeys'), {recursive: true}),
     mkdir(join(root, 'public', 'assets'), {recursive: true}),
+    mkdir(join(root, 'public', 'music'), {recursive: true}),
+    mkdir(join(root, 'public', 'presenters'), {recursive: true}),
     mkdir(join(root, 'public', 'runs'), {recursive: true}),
+    mkdir(join(root, 'media', 'voices'), {recursive: true}),
     mkdir(join(root, 'output'), {recursive: true}),
   ]);
 
@@ -110,7 +113,7 @@ export async function initProject(target: string, options: InitProjectOptions = 
   await writeFile(join(root, '.env.example'), `# DEMO_ACCOUNT_PASSWORD=\n# DEMO_UPLOAD_FILE=\n\n# Local open-source narration (optional)\n# CHATTERBOX_PYTHON=/path/to/chatterbox/python\n# CHATTERBOX_REFERENCE_AUDIO=/path/to/authorized-reference.wav\n# CHATTERBOX_DEVICE=cpu\n# OPENVOICE_ROOT=/path/to/OpenVoice\n# OPENVOICE_PYTHON=/path/to/openvoice/python\n# OPENVOICE_REFERENCE_AUDIO=/path/to/authorized-reference.wav\n# VOICE_REFERENCE_CONSENT=no\n# RHUBARB_COMMAND=rhubarb\n`);
   await writeFile(join(root, '.gitignore'), '.env\noutput/\npublic/runs/\n');
   await writeFile(join(root, 'README.md'), french
-    ? `# ${options.name ?? 'Démonstrations produit'}\n\nProjet Demo Studio.\n\n## Démarrage\n\n\`\`\`bash\ndemo-studio validate\ndemo-studio studio\n\`\`\`\n\nModifiez \`demo.config.yaml\` pour les URL et le thème, puis les fichiers de \`journeys/\` pour les scénarios. Passez un scénario à \`status: ready\` après l’avoir vérifié.\n`
+    ? `# ${options.name ?? 'Démonstrations produit'}\n\nProjet Demo Studio.\n\n## Démarrage\n\n\`\`\`bash\ndemo-studio validate\ndemo-studio studio\n\`\`\`\n\nModifiez \`demo.config.yaml\` pour les URL et le thème, puis les fichiers de \`journeys/\` pour les scénarios. Passez un scénario à \`status: ready\` après l’avoir vérifié.\n\nLes musiques se trouvent dans \`public/music/\`, les images de présentateur dans \`public/presenters/\` et les voix de référence privées dans \`media/voices/\`.\n`
     : `# ${options.name ?? 'Product demos'}\n\nDemo Studio project.\n\n## Start\n\n\`\`\`bash\ndemo-studio validate\ndemo-studio studio\n\`\`\`\n\nEdit \`demo.config.yaml\` for URLs and theme, then files in \`journeys/\` for journeys. Set a journey to \`status: ready\` after reviewing it.\n`);
   return root;
 }

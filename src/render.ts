@@ -4,10 +4,11 @@ import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
+import {renderFingerprint} from './fingerprint.js';
 import type {NarrationManifest} from './narration.js';
 import type {ProjectContext} from './project.js';
 import type {CaptureManifest} from './schema.js';
-import {completePhase, failPhase, hasCompleted, readRunState, startPhase} from './state.js';
+import {completePhase, failPhase, hasReusablePhase, readRunState, startPhase} from './state.js';
 
 function packageRoot() {
   return dirname(dirname(fileURLToPath(import.meta.url)));
@@ -44,10 +45,13 @@ export async function renderJourney(
   const narration = JSON.parse(await readFile(join(runDir, 'narration.json'), 'utf8')) as NarrationManifest;
   await mkdir(project.outputDir, {recursive: true});
   const output = join(project.outputDir, `${journeyId}-${timeline.language}.mp4`);
-  if (options.resume && hasCompleted(await readRunState(project, journeyId), 'render') && existsSync(output)) {
+  const {loadJourney} = await import('./journeys.js');
+  const journey = await loadJourney(project, journeyId);
+  const fingerprint = renderFingerprint(project, journey);
+  if (options.resume && hasReusablePhase(await readRunState(project, journeyId), 'render', fingerprint) && existsSync(output)) {
     return output;
   }
-  await startPhase(project, journeyId, 'render');
+  await startPhase(project, journeyId, 'render', fingerprint);
   let result: {code: number | null; signal: NodeJS.Signals | null};
   try {
     result = await new Promise((resolveProcess, rejectProcess) => {
@@ -85,6 +89,6 @@ export async function renderJourney(
     await failPhase(project, journeyId, 'render', error);
     throw error;
   }
-  await completePhase(project, journeyId, 'render');
+  await completePhase(project, journeyId, 'render', fingerprint);
   return output;
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, readFile, stat} from 'node:fs/promises';
+import {mkdtemp, readFile, stat, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -55,7 +55,10 @@ test('studio API creates, lists, imports and unregisters projects', async () => 
     assert.equal(projects.projects[0]?.journeys.length, 1);
     const createdRoot = join(root, 'created-from-ui');
     assert.ok((await stat(join(createdRoot, 'public', 'assets'))).isDirectory());
+    assert.ok((await stat(join(createdRoot, 'public', 'music'))).isDirectory());
+    assert.ok((await stat(join(createdRoot, 'public', 'presenters'))).isDirectory());
     assert.ok((await stat(join(createdRoot, 'public', 'runs'))).isDirectory());
+    assert.ok((await stat(join(createdRoot, 'media', 'voices'))).isDirectory());
     assert.ok((await stat(join(createdRoot, 'output'))).isDirectory());
     assert.match(await readFile(join(createdRoot, 'README.md'), 'utf8'), /Projet Demo Studio/);
     assert.match(await readFile(join(createdRoot, 'journeys', 'overview.yaml'), 'utf8'), /Présentation du produit/);
@@ -91,6 +94,21 @@ test('studio API creates, lists, imports and unregisters projects', async () => 
     });
     assert.equal(duplicatedJourney.status, 201);
     assert.ok((await stat(join(createdRoot, 'journeys', 'overview-copy.yaml'))).isFile());
+
+    await writeFile(join(createdRoot, 'public', 'music', 'theme.mp3'), 'audio');
+    await writeFile(join(createdRoot, 'public', 'presenters', 'guide.png'), 'image');
+    const assetsResponse = await fetch(`${studio.url}/api/projects/${created.project.id}/assets`);
+    assert.equal(assetsResponse.status, 200);
+    const assets = await assetsResponse.json() as {assets: Array<{path: string; kind: string}>};
+    assert.deepEqual(assets.assets.map((asset) => [asset.path, asset.kind]).sort(), [
+      ['music/theme.mp3', 'music'],
+      ['presenters/guide.png', 'presenter'],
+    ]);
+    const mediaResponse = await fetch(`${studio.url}/api/projects/${created.project.id}/assets/file?path=${encodeURIComponent('music/theme.mp3')}`);
+    assert.equal(mediaResponse.status, 200);
+    assert.equal(await mediaResponse.text(), 'audio');
+    const escapedMedia = await fetch(`${studio.url}/api/projects/${created.project.id}/assets/file?path=${encodeURIComponent('../README.md')}`);
+    assert.equal(escapedMedia.status, 400);
 
     const systemResponse = await fetch(`${studio.url}/api/system`);
     assert.equal(systemResponse.status, 200);
@@ -145,6 +163,11 @@ test('studio interface provides explicit modal controls and directory interactio
   assert.match(script, /data-ready-journey/);
   assert.match(script, /Enregistrer et rendre prêt/);
   assert.match(script, /makeJourneyReady/);
+  assert.match(script, /renderMediaLibrary/);
+  assert.match(script, /renderRecorder/);
+  assert.match(script, /recorder-start-form/);
+  assert.match(script, /data-drag-step/);
+  assert.match(script, /outdatedPhases/);
   assert.doesNotMatch(script, /Passez son champ <code>status<\/code>/);
   assert.doesNotMatch(script, /\bconfirm\(/);
 });

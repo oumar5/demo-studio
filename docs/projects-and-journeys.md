@@ -12,7 +12,11 @@ my-product-demos/
 │   └── overview.yaml
 ├── public/
 │   ├── assets/
+│   ├── music/
+│   ├── presenters/
 │   └── runs/
+├── media/
+│   └── voices/
 └── output/
 ```
 
@@ -20,6 +24,9 @@ La création depuis l’interface demande un dossier parent et génère un nouve
 sous-dossier à partir du nom du projet. Le scénario initial et son guide sont
 générés en français lorsque la langue commence par `fr`. Demo Studio refuse
 d’écrire dans un dossier non vide.
+
+Les médias destinés au rendu sont séparés des voix de référence privées. Les
+musiques et avatars peuvent être lus ou visualisés dans l’onglet **Médias**.
 
 ## Importation
 
